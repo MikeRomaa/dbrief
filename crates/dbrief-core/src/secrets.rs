@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// Credential store service name. Each entry's account is `<connection-id>/<kind>`.
+/// Credential store service name. Each secret's account is `<connection-id>/<kind>`.
 const SERVICE: &str = "dbrief";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -49,8 +49,18 @@ pub trait SecretStore: Send + Sync {
 }
 
 /// The OS credential store: macOS Keychain, Windows Credential Manager, or Linux Secret Service.
+///
+/// Every secret lives in one store entry (the "vault", a JSON map keyed by account), read once per
+/// app session and then served from memory. macOS checks keychain access per item and per read, so
+/// one item read once means at most one prompt per session instead of one per secret per connect.
+/// Secrets saved by older versions as separate entries move into the vault the first time they are read.
 #[derive(Debug, Default)]
-pub struct KeyringStore;
+pub struct KeyringStore {
+    /// `None` until the vault has been read successfully.
+    vault: Mutex<Option<HashMap<String, String>>>,
+}
+
+const VAULT_ACCOUNT: &str = "vault";
 
 impl KeyringStore {
     /// Whether the platform credential store could be initialized.
@@ -58,8 +68,21 @@ impl KeyringStore {
         keyring::Entry::store_status().is_ok()
     }
 
-    fn entry(connection: Uuid, kind: SecretKind) -> Result<keyring::Entry, SecretsError> {
-        keyring::Entry::new(SERVICE, &account(connection, kind)).map_err(store_error)
+    fn entry(account: &str) -> Result<keyring::Entry, SecretsError> {
+        keyring::Entry::new(SERVICE, account).map_err(store_error)
+    }
+
+    /// Runs `f` on the vault, reading it from the store first if this session has not yet. The lock
+    /// is held throughout, so concurrent first reads wait for one store read rather than each prompting.
+    fn with_vault<T>(
+        &self,
+        f: impl FnOnce(&mut HashMap<String, String>) -> Result<T, SecretsError>,
+    ) -> Result<T, SecretsError> {
+        let mut guard = self.vault.lock().unwrap_or_else(|p| p.into_inner());
+        if guard.is_none() {
+            *guard = Some(read_vault()?);
+        }
+        f(guard.as_mut().expect("vault loaded above"))
     }
 }
 
@@ -67,26 +90,83 @@ fn store_error(e: keyring::Error) -> SecretsError {
     SecretsError::Store(e.to_string())
 }
 
+fn read_vault() -> Result<HashMap<String, String>, SecretsError> {
+    match KeyringStore::entry(VAULT_ACCOUNT)?.get_password() {
+        Ok(json) => serde_json::from_str(&json)
+            .map_err(|e| SecretsError::Store(format!("unreadable vault: {e}"))),
+        Err(keyring::Error::NoEntry) => Ok(HashMap::new()),
+        Err(e) => Err(store_error(e)),
+    }
+}
+
+fn write_vault(vault: &HashMap<String, String>) -> Result<(), SecretsError> {
+    let json = serde_json::to_string(vault).map_err(|e| SecretsError::Store(e.to_string()))?;
+    KeyringStore::entry(VAULT_ACCOUNT)?
+        .set_password(&json)
+        .map_err(store_error)
+}
+
+/// Writes `vault` with `change` applied, and keeps the change in memory only if the write succeeded.
+fn update_vault(
+    vault: &mut HashMap<String, String>,
+    change: impl FnOnce(&mut HashMap<String, String>),
+) -> Result<(), SecretsError> {
+    let mut next = vault.clone();
+    change(&mut next);
+    if next != *vault {
+        write_vault(&next)?;
+        *vault = next;
+    }
+    Ok(())
+}
+
+/// Deletes a pre-vault entry; a missing one is fine.
+fn delete_legacy(account: &str) -> Result<(), SecretsError> {
+    match KeyringStore::entry(account)?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => Err(store_error(e)),
+    }
+}
+
 impl SecretStore for KeyringStore {
     fn get(&self, connection: Uuid, kind: SecretKind) -> Result<Option<String>, SecretsError> {
-        match Self::entry(connection, kind)?.get_password() {
-            Ok(secret) => Ok(Some(secret)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(store_error(e)),
-        }
+        let account = account(connection, kind);
+        self.with_vault(|vault| {
+            if let Some(secret) = vault.get(&account) {
+                return Ok(Some(secret.clone()));
+            }
+            // A pre-vault entry. Looking up a missing item does not prompt.
+            let secret = match Self::entry(&account)?.get_password() {
+                Ok(secret) => secret,
+                Err(keyring::Error::NoEntry) => return Ok(None),
+                Err(e) => return Err(store_error(e)),
+            };
+            update_vault(vault, |v| {
+                v.insert(account.clone(), secret.clone());
+            })?;
+            // Already copied into the vault; a leftover entry is only clutter.
+            let _ = delete_legacy(&account);
+            Ok(Some(secret))
+        })
     }
 
     fn set(&self, connection: Uuid, kind: SecretKind, secret: &str) -> Result<(), SecretsError> {
-        Self::entry(connection, kind)?
-            .set_password(secret)
-            .map_err(store_error)
+        let account = account(connection, kind);
+        self.with_vault(|vault| {
+            update_vault(vault, |v| {
+                v.insert(account, secret.to_string());
+            })
+        })
     }
 
     fn delete(&self, connection: Uuid, kind: SecretKind) -> Result<(), SecretsError> {
-        match Self::entry(connection, kind)?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(store_error(e)),
-        }
+        let account = account(connection, kind);
+        self.with_vault(|vault| {
+            update_vault(vault, |v| {
+                v.remove(&account);
+            })?;
+            delete_legacy(&account)
+        })
     }
 }
 
@@ -132,7 +212,7 @@ impl Secrets {
     /// Uses the OS credential store when available, otherwise memory.
     pub fn detect() -> Self {
         if KeyringStore::available() {
-            Self::new(Box::new(KeyringStore), true)
+            Self::new(Box::new(KeyringStore::default()), true)
         } else {
             Self::new(Box::new(MemoryStore::default()), false)
         }
@@ -240,7 +320,7 @@ mod tests {
     #[ignore]
     fn keyring_round_trip() {
         assert!(KeyringStore::available(), "no OS credential store");
-        let store = KeyringStore;
+        let store = KeyringStore::default();
         let id = Uuid::new_v4();
 
         store.set(id, SecretKind::Password, "s3cret").unwrap();
