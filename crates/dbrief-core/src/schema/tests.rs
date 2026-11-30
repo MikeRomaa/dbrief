@@ -203,6 +203,143 @@ async fn sqlite_structure_and_ddl() {
     assert!(missing.is_err());
 }
 
+const KEYS: &str = r#"
+    CREATE TABLE
+        parent (id INTEGER PRIMARY KEY, code TEXT, UNIQUE (id, code));
+    CREATE TABLE
+        pair (a INTEGER, b TEXT, PRIMARY KEY (a, b));
+    CREATE TABLE
+        child (
+            id INTEGER PRIMARY KEY,
+            parent_id INTEGER REFERENCES parent ON DELETE CASCADE,
+            a INTEGER,
+            b TEXT,
+            boss_id INTEGER REFERENCES child (id) ON DELETE SET NULL,
+            FOREIGN KEY (b, a) REFERENCES pair (b, a) ON DELETE RESTRICT ON UPDATE CASCADE
+        );
+    CREATE TABLE
+        profile (parent_id INTEGER PRIMARY KEY REFERENCES parent (id) ON DELETE SET DEFAULT);
+    CREATE TABLE
+        settings (parent_id INTEGER PRIMARY KEY REFERENCES parent (id), v TEXT) WITHOUT ROWID;
+    CREATE TABLE
+        passport (id INTEGER PRIMARY KEY, parent_id INTEGER NOT NULL UNIQUE REFERENCES parent (id));
+    CREATE TABLE
+        badge (id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES parent (id) ON DELETE NO ACTION);
+    CREATE UNIQUE INDEX
+        badge_parent ON badge (parent_id);
+    CREATE TABLE
+        partial_ref (id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES parent (id));
+    CREATE UNIQUE INDEX
+        partial_ref_parent ON partial_ref (parent_id)
+    WHERE
+        parent_id > 0;
+    CREATE TABLE
+        expr_ref (id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES parent (id));
+    CREATE UNIQUE INDEX
+        expr_ref_parent ON expr_ref (parent_id + 0);
+    CREATE TABLE
+        wide_ref (
+            id INTEGER PRIMARY KEY,
+            parent_id INTEGER REFERENCES parent (id),
+            n INTEGER,
+            UNIQUE (parent_id, n)
+        );
+"#;
+
+fn key<'a>(snapshot: &'a Snapshot, schema: &str, table: &str, ref_table: &str) -> &'a ForeignKey {
+    snapshot
+        .foreign_keys
+        .iter()
+        .find(|k| k.schema == schema && k.table == table && k.ref_table == ref_table)
+        .unwrap_or_else(|| {
+            panic!(
+                "{schema}.{table} -> {ref_table} missing from {:#?}",
+                snapshot.foreign_keys
+            )
+        })
+}
+
+#[tokio::test]
+async fn sqlite_foreign_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let main = dir.path().join("keys.db");
+    sqlite_db(&main, KEYS).await;
+    let other = dir.path().join("archive.db");
+    sqlite_db(
+        &other,
+        "CREATE TABLE old_orders (id INTEGER PRIMARY KEY); CREATE TABLE old_lines (id INTEGER PRIMARY KEY, order_id INTEGER REFERENCES old_orders (id));",
+    )
+    .await;
+    let mut input = ConnectionInput::new("keys", Engine::Sqlite, AccessLevel::Rw);
+    input.file_path = Some(main.display().to_string());
+    input.startup_sql = Some(format!(
+        "ATTACH DATABASE {} AS archive",
+        quote_literal(&other.display().to_string())
+    ));
+    let target = ConnectTarget::new(
+        Uuid::new_v4(),
+        &input,
+        &Credentials::default(),
+        &SshEnv::new(Path::new("unused")),
+    )
+    .unwrap();
+    let mut session = Session::open(target).await.unwrap();
+    let snapshot = load(&mut session).await.unwrap();
+
+    // A key without `to` columns references the parent's primary key.
+    let to_parent = key(&snapshot, "main", "child", "parent");
+    assert_eq!(to_parent.columns, ["parent_id"]);
+    assert_eq!(to_parent.ref_columns, ["id"]);
+    assert_eq!(to_parent.on_delete, "CASCADE");
+    assert_eq!(to_parent.on_update, "NO ACTION");
+    assert_eq!(to_parent.name, None);
+    assert!(!to_parent.one_to_one);
+
+    // Composite keys keep their column order.
+    let to_pair = key(&snapshot, "main", "child", "pair");
+    assert_eq!(to_pair.columns, ["b", "a"]);
+    assert_eq!(to_pair.ref_columns, ["b", "a"]);
+    assert_eq!(to_pair.on_delete, "RESTRICT");
+    assert_eq!(to_pair.on_update, "CASCADE");
+
+    let to_self = key(&snapshot, "main", "child", "child");
+    assert_eq!(to_self.columns, ["boss_id"]);
+    assert_eq!(to_self.on_delete, "SET NULL");
+
+    // Keys are in declaration order.
+    let child: Vec<&str> = snapshot
+        .foreign_keys
+        .iter()
+        .filter(|k| k.table == "child")
+        .map(|k| k.ref_table.as_str())
+        .collect();
+    assert_eq!(child, ["parent", "child", "pair"]);
+
+    for (table, one_to_one) in [
+        ("profile", true),
+        ("settings", true),
+        ("passport", true),
+        ("badge", true),
+        ("partial_ref", false),
+        ("expr_ref", false),
+        ("wide_ref", false),
+    ] {
+        assert_eq!(
+            key(&snapshot, "main", table, "parent").one_to_one,
+            one_to_one,
+            "{table}"
+        );
+    }
+    assert_eq!(
+        key(&snapshot, "main", "profile", "parent").on_delete,
+        "SET DEFAULT"
+    );
+
+    let archived = key(&snapshot, "archive", "old_lines", "old_orders");
+    assert_eq!(archived.ref_schema, "archive");
+    assert_eq!(archived.columns, ["order_id"]);
+}
+
 async fn cache_with_connection() -> (tempfile::TempDir, SchemaCache, Uuid) {
     let dir = tempfile::tempdir().unwrap();
     let storage = Storage::open(dir.path()).await.unwrap();
@@ -228,6 +365,21 @@ async fn cache_replaces_reads_and_searches() {
 
     let objects = cache.objects(id).await.unwrap();
     assert_eq!(objects.len(), snapshot.objects.len());
+    let keys = cache.foreign_keys(id).await.unwrap();
+    assert_eq!(keys, snapshot.foreign_keys);
+    assert_eq!(keys.len(), 1);
+    assert_eq!(keys[0].table, "orders");
+    assert_eq!(keys[0].ref_table, "customers");
+    assert_eq!(
+        cache.all_columns(id).await.unwrap().len(),
+        snapshot.columns.len()
+    );
+    // A refresh without the key removes it.
+    let mut without = snapshot.clone();
+    without.foreign_keys.clear();
+    cache.replace(id, &without).await.unwrap();
+    assert!(cache.foreign_keys(id).await.unwrap().is_empty());
+    cache.replace(id, &snapshot).await.unwrap();
     let columns = cache.columns(id, "main", "orders").await.unwrap();
     assert_eq!(
         columns.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(),
@@ -348,6 +500,60 @@ mod postgres {
         ANALYZE shop.customers;
     "#;
 
+    const KEYS_SETUP: &str = r#"
+        CREATE SCHEMA
+            hr;
+        CREATE TABLE
+            hr.people (
+                id int PRIMARY KEY,
+                code text,
+                boss_id int REFERENCES hr.people (id) ON DELETE SET NULL,
+                UNIQUE (id, code)
+            );
+        CREATE TABLE
+            hr.badges (person_id int PRIMARY KEY REFERENCES hr.people (id) ON DELETE CASCADE);
+        CREATE TABLE
+            hr.passports (
+                id int PRIMARY KEY,
+                person_id int NOT NULL UNIQUE REFERENCES hr.people ON DELETE RESTRICT
+            );
+        CREATE TABLE
+            hr.lockers (
+                id int PRIMARY KEY,
+                person_id int REFERENCES hr.people (id) ON DELETE SET DEFAULT
+            );
+        CREATE UNIQUE INDEX
+            lockers_person ON hr.lockers (person_id) INCLUDE (id);
+        CREATE TABLE
+            hr.partial (id int PRIMARY KEY, person_id int REFERENCES hr.people (id));
+        CREATE UNIQUE INDEX
+            partial_person ON hr.partial (person_id)
+        WHERE
+            person_id > 0;
+        CREATE TABLE
+            hr.expr (id int PRIMARY KEY, person_id int REFERENCES hr.people (id));
+        CREATE UNIQUE INDEX
+            expr_person ON hr.expr ((person_id + 0));
+        CREATE TABLE
+            hr.wide (
+                id int PRIMARY KEY,
+                person_id int,
+                code text,
+                n int,
+                FOREIGN KEY (code, person_id) REFERENCES hr.people (code, id) ON UPDATE CASCADE,
+                UNIQUE (person_id, code, n)
+            );
+        CREATE TABLE
+            shop.assignments (
+                customer_id bigint REFERENCES shop.customers (id),
+                person_id int REFERENCES hr.people (id)
+            );
+        CREATE TABLE
+            shop.visits (id int, customer_id bigint REFERENCES shop.customers (id)) PARTITION BY HASH (id);
+        CREATE TABLE
+            shop.visits_0 PARTITION OF shop.visits FOR VALUES WITH (MODULUS 1, REMAINDER 0);
+    "#;
+
     #[tokio::test]
     async fn postgres_schema() {
         let container = match Postgres::default().with_tag("17-alpine").start().await {
@@ -409,6 +615,58 @@ mod postgres {
         assert_eq!(order_columns.len(), 4);
         assert_eq!(order_columns[0].pk_ordinal, Some(1));
         assert_eq!(order_columns[2].type_name, "numeric(10,2)");
+
+        // Foreign keys.
+        session.execute(KEYS_SETUP).await.unwrap();
+        let keyed = load(&mut session).await.unwrap();
+        let orders_key = key(&keyed, "shop", "orders", "customers");
+        assert_eq!(orders_key.name.as_deref(), Some("orders_customer_id_fkey"));
+        assert_eq!(orders_key.columns, ["customer_id"]);
+        assert_eq!(orders_key.ref_columns, ["id"]);
+        assert_eq!(orders_key.on_delete, "CASCADE");
+        let boss = key(&keyed, "hr", "people", "people");
+        assert_eq!(boss.on_delete, "SET NULL");
+        assert!(!boss.one_to_one);
+        let wide = key(&keyed, "hr", "wide", "people");
+        assert_eq!(wide.columns, ["code", "person_id"]);
+        assert_eq!(wide.ref_columns, ["code", "id"]);
+        assert_eq!(wide.on_update, "CASCADE");
+        assert!(!wide.one_to_one, "a unique key on more columns");
+        let passports = key(&keyed, "hr", "passports", "people");
+        assert_eq!(passports.ref_columns, ["id"]);
+        assert_eq!(passports.on_delete, "RESTRICT");
+        assert_eq!(
+            key(&keyed, "hr", "lockers", "people").on_delete,
+            "SET DEFAULT"
+        );
+        for (table, one_to_one) in [
+            ("badges", true),
+            ("passports", true),
+            ("lockers", true),
+            ("partial", false),
+            ("expr", false),
+        ] {
+            assert_eq!(
+                key(&keyed, "hr", table, "people").one_to_one,
+                one_to_one,
+                "{table}"
+            );
+        }
+        // Across schemas.
+        let assignment = key(&keyed, "shop", "assignments", "people");
+        assert_eq!(assignment.ref_schema, "hr");
+        // A partitioned table's key is listed once, not again for each partition.
+        let partitioned: Vec<&str> = keyed
+            .foreign_keys
+            .iter()
+            .filter(|k| k.schema == "shop" && k.table.starts_with("visits"))
+            .map(|k| k.table.as_str())
+            .collect();
+        assert_eq!(partitioned, ["visits"]);
+        session
+            .execute("DROP SCHEMA hr CASCADE; DROP TABLE shop.assignments, shop.visits;")
+            .await
+            .unwrap();
 
         // Structure.
         let orders = table("shop", "orders");

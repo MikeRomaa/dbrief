@@ -622,6 +622,7 @@ impl ConnectionRepo {
         };
 
         let mut history = 0;
+        let mut diagrams = 0;
         for id in &connections {
             let id = id.to_string();
             let count = sqlx::query_scalar!(
@@ -638,6 +639,20 @@ impl ConnectionRepo {
             .fetch_one(&mut *tx)
             .await?;
             history += count as u32;
+            let count = sqlx::query_scalar!(
+                r#"
+                SELECT
+                    COUNT(*) AS "count!: i64"
+                FROM
+                    diagrams
+                WHERE
+                    connection_id = ?
+                "#,
+                id
+            )
+            .fetch_one(&mut *tx)
+            .await?;
+            diagrams += count as u32;
         }
 
         tx.commit().await?;
@@ -645,6 +660,7 @@ impl ConnectionRepo {
             folders,
             connections: connections.len() as u32,
             history,
+            diagrams,
         })
     }
 

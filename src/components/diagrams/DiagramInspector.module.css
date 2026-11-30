@@ -1,0 +1,139 @@
+.inspector {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 4px 12px 12px;
+    overflow-y: auto;
+    font-size: var(--font-size-sm);
+}
+
+.title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-md);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.subtitle {
+    margin: -6px 0 0;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+}
+
+.section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.section h3 {
+    margin: 0;
+}
+
+.keys,
+.plain {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.plain {
+    gap: 2px;
+}
+
+.key {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 8px;
+    border: 1px solid var(--color-border);
+}
+
+.keyLine {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.columns,
+.mono {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+}
+
+.arrow {
+    color: var(--color-text-muted);
+}
+
+.rules {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-2xs);
+}
+
+.link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-changed);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    text-align: left;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.link:hover {
+    color: var(--color-text);
+}
+
+.offCanvas {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+}
+
+.note {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+}
+
+.offCanvas .note {
+    font-family: var(--font-ui);
+}
+
+.actions {
+    display: flex;
+    gap: 6px;
+}
+
+.swatch {
+    flex: none;
+    width: 10px;
+    height: 10px;
+}
+
+.groupRow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 24px;
+}
+
+.spacer {
+    flex: 1;
+}

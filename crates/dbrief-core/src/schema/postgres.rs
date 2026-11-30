@@ -2,8 +2,9 @@
 //! structure and DDL of one object.
 
 use super::{
-    ConstraintInfo, IndexInfo, ObjectKind, ObjectRef, SchemaColumn, SchemaObject, Snapshot,
-    TableStructure, TriggerInfo, not_found, qualified, quote_ident, quote_literal, records,
+    ConstraintInfo, ForeignKey, IndexInfo, ObjectKind, ObjectRef, SchemaColumn, SchemaObject,
+    Snapshot, TableStructure, TriggerInfo, not_found, qualified, quote_ident, quote_literal,
+    records,
 };
 use crate::edit::{EditColumn, KeyCandidate};
 use crate::session::{Session, SessionError};
@@ -187,7 +188,116 @@ pub(super) async fn load(session: &mut Session) -> Result<Snapshot, SessionError
         })
         .collect();
 
+    snapshot.foreign_keys = foreign_keys(session).await?;
     Ok(snapshot)
+}
+
+/// Every foreign key in the user's schemas. Keys a partition copies from its partitioned table
+/// (`conparentid <> 0`) are left out: the partitioned table's key stands for them. A key is 1-to-1
+/// when a unique index without predicate or expressions has exactly the key's columns (primary keys
+/// and unique constraints have one); `INCLUDE` columns don't count.
+async fn foreign_keys(session: &mut Session) -> Result<Vec<ForeignKey>, SessionError> {
+    let values = session
+        .fetch_values(&format!(
+            r#"
+            SELECT
+                n.nspname AS schema,
+                c.relname AS table_name,
+                k.conname AS name,
+                rn.nspname AS ref_schema,
+                rc.relname AS ref_table,
+                (
+                    SELECT
+                        json_agg(a.attname ORDER BY u.n)
+                    FROM
+                        unnest(k.conkey) WITH ORDINALITY AS u (attnum, n)
+                        JOIN pg_attribute a ON a.attrelid = k.conrelid
+                        AND a.attnum = u.attnum
+                )::text AS columns,
+                (
+                    SELECT
+                        json_agg(a.attname ORDER BY u.n)
+                    FROM
+                        unnest(k.confkey) WITH ORDINALITY AS u (attnum, n)
+                        JOIN pg_attribute a ON a.attrelid = k.confrelid
+                        AND a.attnum = u.attnum
+                )::text AS ref_columns,
+                k.confdeltype::text AS on_delete,
+                k.confupdtype::text AS on_update,
+                EXISTS (
+                    SELECT
+                        1
+                    FROM
+                        pg_index i
+                    WHERE
+                        i.indrelid = k.conrelid
+                        AND i.indisunique
+                        AND i.indpred IS NULL
+                        AND i.indexprs IS NULL
+                        AND ARRAY(
+                            SELECT
+                                u.attnum
+                            FROM
+                                unnest(i.indkey) WITH ORDINALITY AS u (attnum, n)
+                            WHERE
+                                u.n <= i.indnkeyatts
+                            ORDER BY
+                                1
+                        ) = ARRAY(
+                            SELECT DISTINCT
+                                x
+                            FROM
+                                unnest(k.conkey) AS x
+                            ORDER BY
+                                1
+                        )
+                ) AS one_to_one
+            FROM
+                pg_constraint k
+                JOIN pg_class c ON c.oid = k.conrelid
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                JOIN pg_class rc ON rc.oid = k.confrelid
+                JOIN pg_namespace rn ON rn.oid = rc.relnamespace
+            WHERE
+                k.contype = 'f'
+                AND k.conparentid = 0
+                AND {USER_SCHEMAS}
+            ORDER BY
+                1,
+                2,
+                3
+            "#
+        ))
+        .await?;
+    let names = |text: Option<String>| -> Vec<String> {
+        text.and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default()
+    };
+    Ok(records(&values)
+        .map(|r| ForeignKey {
+            schema: r.string("schema"),
+            table: r.string("table_name"),
+            name: r.text("name"),
+            columns: names(r.text("columns")),
+            ref_schema: r.string("ref_schema"),
+            ref_table: r.string("ref_table"),
+            ref_columns: names(r.text("ref_columns")),
+            on_delete: rule_name(&r.string("on_delete")).into(),
+            on_update: rule_name(&r.string("on_update")).into(),
+            one_to_one: r.bool("one_to_one"),
+        })
+        .collect())
+}
+
+/// `pg_constraint.confdeltype` / `confupdtype` as SQL words.
+fn rule_name(code: &str) -> &'static str {
+    match code {
+        "c" => "CASCADE",
+        "n" => "SET NULL",
+        "d" => "SET DEFAULT",
+        "r" => "RESTRICT",
+        _ => "NO ACTION",
+    }
 }
 
 /// The oid of a relation, as a subquery.

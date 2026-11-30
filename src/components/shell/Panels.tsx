@@ -9,6 +9,8 @@ import { LogPanel } from "@/components/shell/LogPanel";
 import { StagedPanel } from "@/components/shell/StagedPanel";
 import { useCommands } from "@/hooks/useCommands";
 import type { ConnectionsState } from "@/hooks/useConnections";
+import { useStore } from "@/hooks/useStore";
+import { inspectorOwner, inspectorSlot } from "@/lib/diagrams/diagrams";
 import type { HistoryEntry } from "@/lib/history/history";
 import type { Settings } from "@/lib/ipc/backend";
 import type { LayoutState, RailItem } from "@/lib/shell/layout";
@@ -166,11 +168,19 @@ export function BottomPanel({ layout, height, activeTab, connections, onOpenHist
     );
 }
 
+/** Hands the slot element to the diagram tab; stable, so React doesn't re-attach it on every render. */
+function setInspectorSlot(el: HTMLDivElement | null) {
+    if (inspectorSlot.get() !== el) inspectorSlot.set(el);
+}
+
+/** The inspector: the active grid cell, or the active diagram tab's Diagram view (portaled into the slot). */
 export function Inspector({ settings, width }: { settings: Settings | null; width: number }) {
+    const diagram = useStore(inspectorOwner);
     return (
         <aside id="inspector" aria-label="Inspector" className={styles.inspector} style={{ width }}>
-            <h2 className={styles.panelHeader}>Inspector</h2>
-            <InspectorPanel settings={settings} />
+            <h2 className={styles.panelHeader}>{diagram ? "Diagram" : "Inspector"}</h2>
+            <div ref={setInspectorSlot} className={styles.inspectorSlot} hidden={!diagram} />
+            {!diagram && <InspectorPanel settings={settings} />}
         </aside>
     );
 }

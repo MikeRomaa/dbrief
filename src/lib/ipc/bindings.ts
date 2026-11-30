@@ -133,10 +133,36 @@ export const commands = {
 	/**  The connection's latest entries, for the connection inspector. */
 	recentHistory: (connectionId: string) => typedError<HistoryEntry_Serialize[], string>(__TAURI_INVOKE("recent_history", { connectionId })),
 	removeHistory: (id: number | null) => typedError<null, string>(__TAURI_INVOKE("remove_history", { id })),
+	listDiagrams: () => typedError<Diagram_Serialize[], string>(__TAURI_INVOKE("list_diagrams")),
+	/**  The diagram, or `None` once it was deleted. */
+	getDiagram: (id: string) => typedError<DiagramDetail_Serialize | null, string>(__TAURI_INVOKE("get_diagram", { id })),
+	diagramSchema: (connectionId: string) => typedError<DiagramSchema_Serialize, string>(__TAURI_INVOKE("diagram_schema", { connectionId })),
+	createDiagram: (connectionId: string, name: string, tables: TableName[]) => typedError<string, string>(__TAURI_INVOKE("create_diagram", { connectionId, name, tables })),
+	renameDiagram: (id: string, name: string) => typedError<null, string>(__TAURI_INVOKE("rename_diagram", { id, name })),
+	duplicateDiagram: (id: string, name: string) => typedError<string, string>(__TAURI_INVOKE("duplicate_diagram", { id, name })),
+	deleteDiagram: (id: string) => typedError<null, string>(__TAURI_INVOKE("delete_diagram", { id })),
+	addDiagramTables: (id: string, tables: TableName[]) => typedError<null, string>(__TAURI_INVOKE("add_diagram_tables", { id, tables })),
+	removeDiagramTables: (id: string, tables: TableName[]) => typedError<null, string>(__TAURI_INVOKE("remove_diagram_tables", { id, tables })),
+	saveDiagramPositions: (id: string, positions: TablePosition[]) => typedError<null, string>(__TAURI_INVOKE("save_diagram_positions", { id, positions })),
+	saveDiagramOptions: (id: string, options: string, viewport: string | null) => typedError<null, string>(__TAURI_INVOKE("save_diagram_options", { id, options, viewport })),
+	createDiagramGroup: (id: string, name: string, color: string, tables: TableName[]) => typedError<string, string>(__TAURI_INVOKE("create_diagram_group", { id, name, color, tables })),
+	updateDiagramGroup: (id: string, group: string, name: string, color: string) => typedError<null, string>(__TAURI_INVOKE("update_diagram_group", { id, group, name, color })),
+	deleteDiagramGroup: (id: string, group: string) => typedError<null, string>(__TAURI_INVOKE("delete_diagram_group", { id, group })),
+	setTableGroups: (id: string, changes: TableGroupChange_Deserialize[]) => typedError<null, string>(__TAURI_INVOKE("set_table_groups", { id, changes })),
+	groupDiagramBySchema: (id: string, colors: string[]) => typedError<null, string>(__TAURI_INVOKE("group_diagram_by_schema", { id, colors })),
+	/**  The diagram as Mermaid, DBML or a DDL sketch, from the cached schema. */
+	diagramText: (id: string, format: TextFormat) => typedError<string, string>(__TAURI_INVOKE("diagram_text", { id, format })),
+	/**  Writes an exported text file (SVG, Mermaid, DBML, SQL) to a path the user picked. */
+	writeTextFile: (path: string, text: string) => typedError<null, string>(__TAURI_INVOKE("write_text_file", { path, text })),
+	/**  Writes a PNG (base64, optionally as a data URL) to a path the user picked. */
+	writePngFile: (path: string, png: string) => typedError<null, string>(__TAURI_INVOKE("write_png_file", { path, png })),
+	/**  Puts a PNG (base64, optionally as a data URL) on the clipboard as an image. */
+	copyPng: (png: string) => typedError<null, string>(__TAURI_INVOKE("copy_png", { png })),
 };
 
 /** Events */
 export const events = {
+	diagramsChanged: makeEvent<DiagramsChanged_Serialize, DiagramsChanged_Deserialize>("diagrams-changed"),
 	historyChanged: makeEvent<HistoryChanged, HistoryChanged>("history-changed"),
 	schemaChanged: makeEvent<SchemaChanged_Serialize, SchemaChanged_Deserialize>("schema-changed"),
 	scriptsChanged: makeEvent<ScriptsChanged, ScriptsChanged>("scripts-changed"),
@@ -424,14 +450,151 @@ export type DataGrid_Serialize = {
 /**  How dates and times show in the data grid. Edits are always written as ISO text. */
 export type DateFormat = "iso" | "locale";
 
-/**
- *  What deleting an item removes. A count for diagrams is added by the milestone that introduces
- *  them.
- */
+/**  What deleting an item removes. */
 export type DeleteCounts = {
 	folders: number,
 	connections: number,
 	history: number,
+	diagrams: number,
+};
+
+/**
+ *  A saved diagram. `options` and `viewport` are JSON owned by the frontend; `table_count` counts
+ *  the tables on it.
+ */
+export type Diagram = Diagram_Serialize | Diagram_Deserialize;
+
+/**
+ *  A diagram with its tables (by schema and name) and its groups (oldest first, so later groups
+ *  draw on top).
+ */
+export type DiagramDetail = DiagramDetail_Serialize | DiagramDetail_Deserialize;
+
+/**
+ *  A diagram with its tables (by schema and name) and its groups (oldest first, so later groups
+ *  draw on top).
+ */
+export type DiagramDetail_Deserialize = {
+	diagram: Diagram_Deserialize,
+	tables: DiagramTable_Deserialize[],
+	groups: DiagramGroup[],
+};
+
+/**
+ *  A diagram with its tables (by schema and name) and its groups (oldest first, so later groups
+ *  draw on top).
+ */
+export type DiagramDetail_Serialize = {
+	diagram: Diagram_Serialize,
+	tables: DiagramTable_Serialize[],
+	groups: DiagramGroup[],
+};
+
+/**  A named, colored group of tables. `color` names one of the frontend's group colors. */
+export type DiagramGroup = {
+	id: string,
+	name: string,
+	color: string,
+};
+
+/**
+ *  The cached columns and foreign keys of a connection's whole schema: diagrams draw from them,
+ *  and "Add related tables" and "Referenced by" look past the tables on the canvas.
+ */
+export type DiagramSchema = DiagramSchema_Serialize | DiagramSchema_Deserialize;
+
+/**
+ *  The cached columns and foreign keys of a connection's whole schema: diagrams draw from them,
+ *  and "Add related tables" and "Referenced by" look past the tables on the canvas.
+ */
+export type DiagramSchema_Deserialize = {
+	columns: SchemaColumn_Deserialize[],
+	foreign_keys: ForeignKey_Deserialize[],
+};
+
+/**
+ *  The cached columns and foreign keys of a connection's whole schema: diagrams draw from them,
+ *  and "Add related tables" and "Referenced by" look past the tables on the canvas.
+ */
+export type DiagramSchema_Serialize = {
+	columns: SchemaColumn_Serialize[],
+	foreign_keys: ForeignKey_Serialize[],
+};
+
+/**  A table on a diagram. `x` and `y` are `None` until the canvas places it. */
+export type DiagramTable = DiagramTable_Serialize | DiagramTable_Deserialize;
+
+/**  A table on a diagram. `x` and `y` are `None` until the canvas places it. */
+export type DiagramTable_Deserialize = {
+	schema: string,
+	table: string,
+	x?: number | null,
+	y?: number | null,
+	group_id?: string | null,
+};
+
+/**  A table on a diagram. `x` and `y` are `None` until the canvas places it. */
+export type DiagramTable_Serialize = {
+	schema: string,
+	table: string,
+	x: number | null,
+	y: number | null,
+	group_id: string | null,
+};
+
+/**
+ *  A saved diagram. `options` and `viewport` are JSON owned by the frontend; `table_count` counts
+ *  the tables on it.
+ */
+export type Diagram_Deserialize = {
+	id: string,
+	connection_id: string,
+	name: string,
+	options: string,
+	viewport?: string | null,
+	created_at: string,
+	updated_at: string,
+	table_count: number,
+};
+
+/**
+ *  A saved diagram. `options` and `viewport` are JSON owned by the frontend; `table_count` counts
+ *  the tables on it.
+ */
+export type Diagram_Serialize = {
+	id: string,
+	connection_id: string,
+	name: string,
+	options: string,
+	viewport: string | null,
+	created_at: string,
+	updated_at: string,
+	table_count: number,
+};
+
+/**
+ *  A diagram was created, renamed, deleted, or its tables or groups changed. `id` is `None` when
+ *  several may have changed. Saving positions, options and the viewport doesn't report: only the
+ *  tab that shows the diagram does that.
+ */
+export type DiagramsChanged = DiagramsChanged_Serialize | DiagramsChanged_Deserialize;
+
+/**
+ *  A diagram was created, renamed, deleted, or its tables or groups changed. `id` is `None` when
+ *  several may have changed. Saving positions, options and the viewport doesn't report: only the
+ *  tab that shows the diagram does that.
+ */
+export type DiagramsChanged_Deserialize = {
+	id?: string | null,
+};
+
+/**
+ *  A diagram was created, renamed, deleted, or its tables or groups changed. `id` is `None` when
+ *  several may have changed. Saving positions, options and the viewport doesn't report: only the
+ *  tab that shows the diagram does that.
+ */
+export type DiagramsChanged_Serialize = {
+	id: string | null,
 };
 
 /**  Staged changes for one table, with the identity and columns from [`EditInfo`]. */
@@ -603,6 +766,52 @@ export type Folder_Serialize = {
 	parent_id: string | null,
 	name: string,
 	sort_order: number | null,
+};
+
+/**
+ *  A foreign key from `table`'s `columns` to `ref_table`'s `ref_columns`, in key order. Rules are
+ *  the SQL words (`CASCADE`, `SET NULL`, `SET DEFAULT`, `RESTRICT`, `NO ACTION`). `one_to_one` is set
+ *  when the key's columns, as a set, are exactly the table's primary key or a unique key (no
+ *  predicate, no expressions). SQLite keys have no name.
+ */
+export type ForeignKey = ForeignKey_Serialize | ForeignKey_Deserialize;
+
+/**
+ *  A foreign key from `table`'s `columns` to `ref_table`'s `ref_columns`, in key order. Rules are
+ *  the SQL words (`CASCADE`, `SET NULL`, `SET DEFAULT`, `RESTRICT`, `NO ACTION`). `one_to_one` is set
+ *  when the key's columns, as a set, are exactly the table's primary key or a unique key (no
+ *  predicate, no expressions). SQLite keys have no name.
+ */
+export type ForeignKey_Deserialize = {
+	schema: string,
+	table: string,
+	name?: string | null,
+	columns: string[],
+	ref_schema: string,
+	ref_table: string,
+	ref_columns: string[],
+	on_delete: string,
+	on_update: string,
+	one_to_one: boolean,
+};
+
+/**
+ *  A foreign key from `table`'s `columns` to `ref_table`'s `ref_columns`, in key order. Rules are
+ *  the SQL words (`CASCADE`, `SET NULL`, `SET DEFAULT`, `RESTRICT`, `NO ACTION`). `one_to_one` is set
+ *  when the key's columns, as a set, are exactly the table's primary key or a unique key (no
+ *  predicate, no expressions). SQLite keys have no name.
+ */
+export type ForeignKey_Serialize = {
+	schema: string,
+	table: string,
+	name: string | null,
+	columns: string[],
+	ref_schema: string,
+	ref_table: string,
+	ref_columns: string[],
+	on_delete: string,
+	on_update: string,
+	one_to_one: boolean,
 };
 
 /**
@@ -1313,6 +1522,29 @@ export type StagedFile_Serialize = {
 /**  Ordered from least to most privileged, so the label of several statements is the highest one. */
 export type StatementKind = "read" | "write" | "ddl";
 
+/**  Moves a table into a group, or out of every group (`group_id: None`). */
+export type TableGroupChange = TableGroupChange_Serialize | TableGroupChange_Deserialize;
+
+/**  Moves a table into a group, or out of every group (`group_id: None`). */
+export type TableGroupChange_Deserialize = {
+	schema: string,
+	table: string,
+	group_id?: string | null,
+};
+
+/**  Moves a table into a group, or out of every group (`group_id: None`). */
+export type TableGroupChange_Serialize = {
+	schema: string,
+	table: string,
+	group_id: string | null,
+};
+
+/**  Names a table of the diagram's connection. */
+export type TableName = {
+	schema: string,
+	table: string,
+};
+
 /**
  *  A page of a table. `sql` is the query that ran; `unordered` means no sort applies, so rows may
  *  move between pages.
@@ -1337,6 +1569,13 @@ export type TablePage_Serialize = {
 	page: GridPage_Serialize,
 	sql: string,
 	unordered: boolean,
+};
+
+export type TablePosition = {
+	schema: string,
+	table: string,
+	x: number | null,
+	y: number | null,
 };
 
 /**  A table or view with the user's filter (`WHERE` text) and sort (`ORDER BY` text). */
@@ -1379,6 +1618,8 @@ export type TestResult = {
 	server_version: string,
 	latency_ms: number | null,
 };
+
+export type TextFormat = "mermaid" | "dbml" | "ddl";
 
 export type Theme = "light" | "dark" | "system";
 

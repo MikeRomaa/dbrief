@@ -250,6 +250,7 @@ async fn deleting_a_folder_cascades_and_reports_counts() {
             folders: 2,
             connections: 2,
             history: 0,
+            diagrams: 0,
         }
     );
 
@@ -281,6 +282,7 @@ async fn deleting_a_connection() {
             folders: 0,
             connections: 1,
             history: 0,
+            diagrams: 0,
         }
     );
     assert_eq!(

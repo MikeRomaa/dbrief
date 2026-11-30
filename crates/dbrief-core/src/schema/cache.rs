@@ -5,7 +5,7 @@ use serde::Serialize;
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
-use super::{ObjectKind, SchemaColumn, SchemaObject, Snapshot};
+use super::{ForeignKey, ObjectKind, SchemaColumn, SchemaObject, Snapshot};
 
 #[derive(Clone, Debug)]
 pub struct SchemaCache {
@@ -152,6 +152,17 @@ impl SchemaCache {
         )
         .execute(&mut *tx)
         .await?;
+        sqlx::query!(
+            r#"
+            DELETE FROM
+                schema_foreign_keys
+            WHERE
+                connection_id = ?
+            "#,
+            id
+        )
+        .execute(&mut *tx)
+        .await?;
 
         for o in &snapshot.objects {
             let kind = o.kind.as_str();
@@ -211,6 +222,52 @@ impl SchemaCache {
                 c.nullable,
                 c.default_value,
                 c.pk_ordinal
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+
+        let mut ordinal: std::collections::HashMap<(&str, &str), i64> = Default::default();
+        for k in &snapshot.foreign_keys {
+            let n = ordinal
+                .entry((k.schema.as_str(), k.table.as_str()))
+                .or_default();
+            *n += 1;
+            let position = *n;
+            let columns = serde_json::to_string(&k.columns).unwrap_or_default();
+            let ref_columns = serde_json::to_string(&k.ref_columns).unwrap_or_default();
+            sqlx::query!(
+                r#"
+                INSERT INTO
+                    schema_foreign_keys (
+                        connection_id,
+                        schema,
+                        table_name,
+                        ordinal,
+                        name,
+                        columns,
+                        ref_schema,
+                        ref_table,
+                        ref_columns,
+                        on_delete,
+                        on_update,
+                        one_to_one
+                    )
+                VALUES
+                    (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                "#,
+                id,
+                k.schema,
+                k.table,
+                position,
+                k.name,
+                columns,
+                k.ref_schema,
+                k.ref_table,
+                ref_columns,
+                k.on_delete,
+                k.on_update,
+                k.one_to_one
             )
             .execute(&mut *tx)
             .await?;
@@ -341,6 +398,97 @@ impl SchemaCache {
                 nullable: r.nullable,
                 default_value: r.default_value,
                 pk_ordinal: r.pk_ordinal,
+            })
+            .collect())
+    }
+
+    /// Every cached column of a connection, by schema, table and position.
+    pub async fn all_columns(&self, connection_id: Uuid) -> Result<Vec<SchemaColumn>, sqlx::Error> {
+        let id = connection_id.to_string();
+        let rows = sqlx::query!(
+            r#"
+            SELECT
+                schema,
+                table_name,
+                ordinal AS "ordinal: u32",
+                name,
+                type_name,
+                nullable AS "nullable: bool",
+                default_value,
+                pk_ordinal AS "pk_ordinal: u32"
+            FROM
+                schema_columns
+            WHERE
+                connection_id = ?
+            ORDER BY
+                schema,
+                table_name,
+                ordinal
+            "#,
+            id
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|r| SchemaColumn {
+                schema: r.schema,
+                table_name: r.table_name,
+                ordinal: r.ordinal,
+                name: r.name,
+                type_name: r.type_name,
+                nullable: r.nullable,
+                default_value: r.default_value,
+                pk_ordinal: r.pk_ordinal,
+            })
+            .collect())
+    }
+
+    /// Every cached foreign key of a connection, by schema, table and position.
+    pub async fn foreign_keys(&self, connection_id: Uuid) -> Result<Vec<ForeignKey>, sqlx::Error> {
+        let id = connection_id.to_string();
+        let rows = sqlx::query!(
+            r#"
+            SELECT
+                schema,
+                table_name,
+                name,
+                columns,
+                ref_schema,
+                ref_table,
+                ref_columns,
+                on_delete,
+                on_update,
+                one_to_one AS "one_to_one: bool"
+            FROM
+                schema_foreign_keys
+            WHERE
+                connection_id = ?
+            ORDER BY
+                schema,
+                table_name,
+                ordinal
+            "#,
+            id
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        let names = |text: &str| serde_json::from_str::<Vec<String>>(text).unwrap_or_default();
+        Ok(rows
+            .into_iter()
+            .map(|r| ForeignKey {
+                columns: names(&r.columns),
+                ref_columns: names(&r.ref_columns),
+                schema: r.schema,
+                table: r.table_name,
+                name: r.name,
+                ref_schema: r.ref_schema,
+                ref_table: r.ref_table,
+                on_delete: r.on_delete,
+                on_update: r.on_update,
+                one_to_one: r.one_to_one,
             })
             .collect())
     }

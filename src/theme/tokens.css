@@ -136,3 +136,67 @@
         --syntax-comment: #6a6a6a;
     }
 }
+
+/*
+ * Diagram group colors: an outline and a tint for the group's area. Group names are drawn in
+ * --color-text on the tint, which keeps AA contrast for every color.
+ */
+:root,
+[data-theme="light"] {
+    --group-blue: #1f5fd6;
+    --group-blue-bg: #e8effc;
+    --group-green: #1a7f45;
+    --group-green-bg: #e6f4eb;
+    --group-orange: #b8500a;
+    --group-orange-bg: #fcefe4;
+    --group-purple: #7a3fc7;
+    --group-purple-bg: #f1eafb;
+    --group-teal: #0f7478;
+    --group-teal-bg: #e2f3f3;
+    --group-red: #c8102e;
+    --group-red-bg: #fcebee;
+    --group-yellow: #8a6a00;
+    --group-yellow-bg: #f9f2d4;
+    --group-gray: #64646a;
+    --group-gray-bg: #eeeeec;
+}
+
+[data-theme="dark"] {
+    --group-blue: #5b9dff;
+    --group-blue-bg: rgb(91 157 255 / 0.1);
+    --group-green: #4cc77f;
+    --group-green-bg: rgb(76 199 127 / 0.09);
+    --group-orange: #f08a3c;
+    --group-orange-bg: rgb(240 138 60 / 0.1);
+    --group-purple: #b088f0;
+    --group-purple-bg: rgb(176 136 240 / 0.11);
+    --group-teal: #3cc2c7;
+    --group-teal-bg: rgb(60 194 199 / 0.09);
+    --group-red: #ff4f5e;
+    --group-red-bg: rgb(255 79 94 / 0.09);
+    --group-yellow: #e5c15a;
+    --group-yellow-bg: rgb(229 193 90 / 0.09);
+    --group-gray: #93939a;
+    --group-gray-bg: rgb(147 147 154 / 0.09);
+}
+
+@media (prefers-color-scheme: dark) {
+    [data-theme="system"] {
+        --group-blue: #5b9dff;
+        --group-blue-bg: rgb(91 157 255 / 0.1);
+        --group-green: #4cc77f;
+        --group-green-bg: rgb(76 199 127 / 0.09);
+        --group-orange: #f08a3c;
+        --group-orange-bg: rgb(240 138 60 / 0.1);
+        --group-purple: #b088f0;
+        --group-purple-bg: rgb(176 136 240 / 0.11);
+        --group-teal: #3cc2c7;
+        --group-teal-bg: rgb(60 194 199 / 0.09);
+        --group-red: #ff4f5e;
+        --group-red-bg: rgb(255 79 94 / 0.09);
+        --group-yellow: #e5c15a;
+        --group-yellow-bg: rgb(229 193 90 / 0.09);
+        --group-gray: #93939a;
+        --group-gray-bg: rgb(147 147 154 / 0.09);
+    }
+}

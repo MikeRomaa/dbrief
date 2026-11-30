@@ -2,6 +2,7 @@
 
 mod commands;
 mod connections;
+mod diagrams;
 mod edit;
 mod history;
 mod run;
@@ -11,6 +12,7 @@ mod scripts;
 use std::sync::Mutex;
 
 use dbrief_core::connections::ConnectionRepo;
+use dbrief_core::diagrams::DiagramRepo;
 use dbrief_core::history::HistoryRepo;
 use dbrief_core::schema::SchemaCache;
 use dbrief_core::scripts::ScriptWatcher;
@@ -32,6 +34,7 @@ pub struct AppState {
     pub script_meta: ScriptMetaRepo,
     pub script_watcher: Mutex<Option<ScriptWatcher>>,
     pub history: HistoryRepo,
+    pub diagrams: DiagramRepo,
 }
 
 /// Builds the tauri-specta command set. Also used by the `export_bindings` test.
@@ -41,7 +44,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             scripts::ScriptsChanged,
             schema::SchemaChanged,
             schema::SessionsChanged,
-            history::HistoryChanged
+            history::HistoryChanged,
+            diagrams::DiagramsChanged
         ])
         .commands(tauri_specta::collect_commands![
             commands::get_settings,
@@ -121,6 +125,26 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             history::history_for_source,
             history::recent_history,
             history::remove_history,
+            diagrams::list_diagrams,
+            diagrams::get_diagram,
+            diagrams::diagram_schema,
+            diagrams::create_diagram,
+            diagrams::rename_diagram,
+            diagrams::duplicate_diagram,
+            diagrams::delete_diagram,
+            diagrams::add_diagram_tables,
+            diagrams::remove_diagram_tables,
+            diagrams::save_diagram_positions,
+            diagrams::save_diagram_options,
+            diagrams::create_diagram_group,
+            diagrams::update_diagram_group,
+            diagrams::delete_diagram_group,
+            diagrams::set_table_groups,
+            diagrams::group_diagram_by_schema,
+            diagrams::diagram_text,
+            diagrams::write_text_file,
+            diagrams::write_png_file,
+            diagrams::copy_png,
         ])
 }
 
@@ -147,6 +171,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_os::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app);
@@ -167,7 +192,8 @@ pub fn run() {
                 sessions,
                 schema: SchemaCache::new(storage_pool.clone()),
                 ssh_env: SshEnv::new(&data_dir),
-                script_meta: ScriptMetaRepo::new(storage_pool),
+                script_meta: ScriptMetaRepo::new(storage_pool.clone()),
+                diagrams: DiagramRepo::new(storage_pool),
                 script_watcher: Mutex::new(None),
                 history,
             });

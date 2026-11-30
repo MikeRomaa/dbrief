@@ -15,11 +15,13 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 dbrief-core = { workspace = true, features = ["specta"] }
 
+base64 = "0.22"
 serde = { workspace = true }
 serde_json = { workspace = true }
 specta = { workspace = true }
 specta-typescript = { workspace = true }
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["image-png"] }
+tauri-plugin-clipboard-manager = { version = "2" }
 tauri-plugin-dialog = { version = "2" }
 tauri-plugin-os = { version = "2" }
 tauri-specta = { workspace = true }

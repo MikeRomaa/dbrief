@@ -1,0 +1,310 @@
+.tab {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.tab[hidden] {
+    display: none;
+}
+
+.toolbar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--color-border);
+    overflow-x: auto;
+}
+
+/* Segmented controls align to the top elsewhere; here they sit in the middle of the bar. */
+.toolbar > [role="radiogroup"] {
+    align-self: center;
+}
+
+.connection {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 180px;
+    overflow: hidden;
+    font-size: var(--font-size-sm);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.divider {
+    flex: none;
+    width: 1px;
+    height: 16px;
+    margin: 0 4px;
+    background: var(--color-border);
+}
+
+.spacer {
+    flex: 1;
+}
+
+/* A pressed toolbar toggle. */
+.toggle[aria-pressed="true"] {
+    background: var(--color-selected);
+    color: var(--color-text);
+}
+
+.zoom {
+    min-width: 40px;
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    text-align: center;
+}
+
+.problem,
+.notice {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 3px 12px;
+    border-bottom: 1px solid var(--color-border);
+    font-size: var(--font-size-xs);
+}
+
+.problem {
+    background: var(--color-error-bg);
+    color: var(--color-error);
+}
+
+.notice {
+    background: var(--color-warning-bg);
+    color: var(--color-warning);
+}
+
+/* The canvas and what floats over it. */
+.area {
+    position: relative;
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.canvas {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    background: var(--color-bg);
+    outline: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.canvas:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--color-changed);
+}
+
+.svg {
+    display: block;
+}
+
+.svg [role="button"]:focus {
+    outline: none;
+}
+
+.message {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 24px;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+}
+
+.message p {
+    margin: 0;
+}
+
+.empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+    pointer-events: none;
+}
+
+.empty > * {
+    margin: 0;
+    pointer-events: auto;
+}
+
+/* The table checklist, floating on the left of the canvas. */
+.checklist {
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    left: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 260px;
+    padding: 8px 0 0;
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-raised);
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
+}
+
+.checklist > button {
+    margin: 0 8px;
+}
+
+.checklistHeader {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 6px 0 10px;
+}
+
+.checklistHeader h3 {
+    margin: 0;
+}
+
+.meta {
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-2xs);
+    white-space: nowrap;
+}
+
+.filter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 24px;
+    margin: 0 8px;
+    padding: 0 8px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg);
+    color: var(--color-text-muted);
+}
+
+.filter:focus-within {
+    border-color: var(--color-text);
+    box-shadow: inset 0 0 0 1px var(--color-text);
+}
+
+.filter input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--color-text);
+    font-size: var(--font-size-sm);
+}
+
+.filter input::-webkit-search-cancel-button {
+    display: none;
+}
+
+.checklistBody {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 0 8px;
+}
+
+.checkSchema + .checkSchema {
+    margin-top: 6px;
+}
+
+.checkSchemaHeader {
+    position: sticky;
+    top: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 6px 0 10px;
+    background: var(--color-raised);
+}
+
+.schemaName {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+}
+
+.checkRow {
+    display: flex;
+    align-items: center;
+    min-height: 22px;
+    padding: 0 10px 0 14px;
+}
+
+.checkRow:hover {
+    background: var(--color-hover);
+}
+
+.checkName {
+    overflow: hidden;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.hint {
+    margin: 0 10px;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+}
+
+/* Dialogs. */
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+}
+
+.field + .field {
+    margin-top: 10px;
+}
+
+.swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.swatch {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid;
+}
+
+.swatch span {
+    width: 10px;
+    height: 10px;
+}
+
+.swatch[aria-checked="true"] {
+    box-shadow:
+        0 0 0 2px var(--color-bg),
+        0 0 0 4px var(--color-text);
+}

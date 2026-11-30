@@ -269,11 +269,15 @@ Results and tables export to:
 ## 7. Diagram (ER diagrams)
 
 - Diagrams are **view-only**: they show the schema but never change it.
-- Saved diagrams list, each with a name and tied to a connection. Diagrams are stored in the app database, not as files.
-- Table checklist to choose what is on the canvas; "Add related tables" adds every table one foreign key away.
-- Canvas: zoom, fit, keys only / all columns, auto-layout, snap to grid. Tables show row counts and columns; relations show 1-to-N.
-- Selecting a table highlights its relations. Inspector lists foreign keys with ON DELETE rules and "Referenced by".
-- Export: PNG 2x, SVG, Mermaid, DBML, SQL DDL, copy as image.
+- Diagrams are drawn from the **schema cache** (which also keeps foreign keys), so they open without connecting. A diagram on a connection whose schema was never loaded offers Connect.
+- Saved diagrams list in the Diagrams side panel, grouped by connection: New, Rename, Duplicate, Delete. Diagrams are stored in the app database, not as files.
+- Table checklist to choose what is on the canvas, with a filter and all / none per schema; "Add related tables" adds every table one foreign key away. The Explorer's table menu has **Add to diagram**.
+- Canvas: zoom (pinch, ⌘-scroll, ⌘+ / ⌘− / ⌘0 to fit), pan (scroll, Space-drag, middle-drag), keys only / all columns, auto-layout (undo with ⌘Z), snap to grid, row counts. Dragging on empty canvas selects tables with a box. Tables show estimated row counts and columns with PK, FK and NN markers; relations show 1-to-N or 1-to-1 (when the key's columns are exactly a primary or unique key), dashed when the key is nullable.
+- **Groups:** named, colored areas behind a set of tables. Group selected tables (⌘G), group by schema, rename, recolor, ungroup (⇧⌘G). A group fits itself around its tables and drags by its title; dropping a table in or out of a group's area changes its membership. Auto-layout keeps each group together. Empty groups are kept and listed in the inspector.
+- Tables dropped from the database stay on the diagram as missing until removed.
+- Selecting a table highlights its relations. Inspector lists foreign keys with ON DELETE / ON UPDATE rules and "Referenced by"; it also shows a relation's key, a group's tables and the keys crossing its edge.
+- Export: PNG at a fixed 2x (text the same size whatever the diagram's size), SVG (both with the font embedded), Mermaid, DBML, SQL DDL (a sketch from the cache: columns, primary and foreign keys), copy as image.
+- Keyboard: Tab moves between groups and tables, arrows move the selection, Enter opens a table's data, Delete removes it from the diagram.
 - Layout saves automatically.
 
 ## 8. Settings

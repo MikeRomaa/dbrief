@@ -2,8 +2,9 @@
 //! connection (`main` and attached ones), and the structure and DDL of one object.
 
 use super::{
-    ConstraintInfo, IndexInfo, ObjectKind, ObjectRef, SchemaColumn, SchemaObject, Snapshot,
-    TableStructure, TriggerInfo, not_found, quote_ident, quote_literal, records,
+    ConstraintInfo, ForeignKey, IndexInfo, ObjectKind, ObjectRef, SchemaColumn, SchemaObject,
+    Snapshot, TableStructure, TriggerInfo, covers_exactly, not_found, quote_ident, quote_literal,
+    records,
 };
 use crate::edit::{EditColumn, KeyCandidate};
 use crate::session::{Session, SessionError};
@@ -75,12 +76,156 @@ async fn load_database(
         });
     }
 
-    for table in tables {
+    let first_column = snapshot.columns.len();
+    for table in &tables {
         snapshot
             .columns
-            .extend(table_columns(session, db, &table).await?);
+            .extend(table_columns(session, db, table).await?);
     }
+
+    // Primary keys of this database's tables, for keys that leave out the referenced columns.
+    let mut primary: std::collections::HashMap<&str, Vec<(u32, &str)>> = Default::default();
+    for c in &snapshot.columns[first_column..] {
+        if let Some(n) = c.pk_ordinal {
+            primary
+                .entry(c.table_name.as_str())
+                .or_default()
+                .push((n, c.name.as_str()));
+        }
+    }
+    let primary: std::collections::HashMap<String, Vec<String>> = primary
+        .into_iter()
+        .map(|(table, mut cols)| {
+            cols.sort_unstable();
+            (
+                table.to_owned(),
+                cols.into_iter().map(|(_, n)| n.to_owned()).collect(),
+            )
+        })
+        .collect();
+
+    let mut keys = Vec::new();
+    for table in &tables {
+        keys.extend(foreign_keys(session, db, table, &primary).await?);
+    }
+    snapshot.foreign_keys.extend(keys);
     Ok(())
+}
+
+/// A table's foreign keys. SQLite keys always reference a table in the same database; a key without
+/// `to` columns references the parent's primary key. Views have none.
+async fn foreign_keys(
+    session: &mut Session,
+    db: &str,
+    table: &str,
+    primary: &std::collections::HashMap<String, Vec<String>>,
+) -> Result<Vec<ForeignKey>, SessionError> {
+    let rows = session
+        .fetch_values(&format!(
+            r#"
+            SELECT
+                id,
+                "table",
+                "from",
+                "to",
+                on_update,
+                on_delete
+            FROM
+                pragma_foreign_key_list({}, {})
+            ORDER BY
+                id,
+                seq
+            "#,
+            quote_literal(table),
+            quote_literal(db)
+        ))
+        .await?;
+    if rows.rows.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut keys: Vec<(i64, ForeignKey, bool)> = Vec::new();
+    for r in records(&rows) {
+        let id = r.int("id").unwrap_or_default();
+        if keys.last().is_none_or(|(last, _, _)| *last != id) {
+            keys.push((
+                id,
+                ForeignKey {
+                    schema: db.to_owned(),
+                    table: table.to_owned(),
+                    name: None,
+                    columns: Vec::new(),
+                    ref_schema: db.to_owned(),
+                    ref_table: r.string("table"),
+                    ref_columns: Vec::new(),
+                    on_delete: r.string("on_delete"),
+                    on_update: r.string("on_update"),
+                    one_to_one: false,
+                },
+                false,
+            ));
+        }
+        if let Some((_, key, missing_to)) = keys.last_mut() {
+            key.columns.push(r.string("from"));
+            match r.text("to") {
+                Some(to) => key.ref_columns.push(to),
+                None => *missing_to = true,
+            }
+        }
+    }
+
+    let unique = unique_keys(session, db, table, primary.get(table)).await?;
+    // pragma_foreign_key_list lists keys last-declared first; put them in declaration order.
+    keys.reverse();
+    Ok(keys
+        .into_iter()
+        .map(|(_, mut key, missing_to)| {
+            if missing_to {
+                key.ref_columns = primary.get(&key.ref_table).cloned().unwrap_or_default();
+            }
+            key.one_to_one = covers_exactly(&key.columns, &unique);
+            key
+        })
+        .collect())
+}
+
+/// The table's primary key and its unique indexes without predicate or expressions, as column sets.
+async fn unique_keys(
+    session: &mut Session,
+    db: &str,
+    table: &str,
+    primary: Option<&Vec<String>>,
+) -> Result<Vec<Vec<String>>, SessionError> {
+    let mut keys: Vec<Vec<String>> = primary.into_iter().cloned().collect();
+    let indexes = session
+        .fetch_values(&format!(
+            "SELECT name FROM pragma_index_list({}, {}) WHERE \"unique\" = 1 AND partial = 0",
+            quote_literal(table),
+            quote_literal(db)
+        ))
+        .await?;
+    for index in records(&indexes).collect::<Vec<_>>() {
+        let info = session
+            .fetch_values(&format!(
+                "SELECT cid, name FROM pragma_index_xinfo({}, {}) WHERE key = 1 ORDER BY seqno",
+                quote_literal(&index.string("name")),
+                quote_literal(db)
+            ))
+            .await?;
+        let mut columns = Vec::new();
+        let mut plain = true;
+        for c in records(&info) {
+            // -1 is the rowid, -2 an expression.
+            if c.int("cid").unwrap_or(-2) < 0 {
+                plain = false;
+            }
+            columns.push(c.string("name"));
+        }
+        if plain {
+            keys.push(columns);
+        }
+    }
+    Ok(keys)
 }
 
 /// Row counts from `sqlite_stat1`, which exists once `ANALYZE` has run. The first number of each

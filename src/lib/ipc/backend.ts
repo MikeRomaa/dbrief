@@ -12,6 +12,9 @@ import {
     type Credentials_Deserialize,
     commands,
     type DeleteCounts,
+    type Diagram_Serialize,
+    type DiagramDetail_Serialize,
+    type DiagramSchema_Serialize,
     type EditBatch_Deserialize,
     type EditFailure_Serialize,
     type EditInfo_Serialize,
@@ -45,10 +48,14 @@ import {
     type Settings_Serialize,
     type SettingsResponse_Serialize,
     type StagedFile,
+    type TableGroupChange_Deserialize,
+    type TableName,
     type TablePage_Serialize,
+    type TablePosition,
     type TableQuery_Deserialize,
     type TableStructure_Serialize,
     type TestResult,
+    type TextFormat,
     type TransactionMode,
     type TransactionState_Serialize,
     type UrlParts_Serialize,
@@ -302,4 +309,34 @@ export const backend = {
     recentHistory: (connectionId: string): Promise<HistoryEntry_Serialize[]> =>
         unwrap(commands.recentHistory(connectionId)),
     removeHistory: (id: number): Promise<null> => unwrap(commands.removeHistory(id)),
+
+    listDiagrams: (): Promise<Diagram_Serialize[]> => unwrap(commands.listDiagrams()),
+    getDiagram: (id: string): Promise<DiagramDetail_Serialize | null> => unwrap(commands.getDiagram(id)),
+    diagramSchema: (connectionId: string): Promise<DiagramSchema_Serialize> =>
+        unwrap(commands.diagramSchema(connectionId)),
+    createDiagram: (connectionId: string, name: string, tables: TableName[]): Promise<string> =>
+        unwrap(commands.createDiagram(connectionId, name, tables)),
+    renameDiagram: (id: string, name: string): Promise<null> => unwrap(commands.renameDiagram(id, name)),
+    duplicateDiagram: (id: string, name: string): Promise<string> => unwrap(commands.duplicateDiagram(id, name)),
+    deleteDiagram: (id: string): Promise<null> => unwrap(commands.deleteDiagram(id)),
+    addDiagramTables: (id: string, tables: TableName[]): Promise<null> => unwrap(commands.addDiagramTables(id, tables)),
+    removeDiagramTables: (id: string, tables: TableName[]): Promise<null> =>
+        unwrap(commands.removeDiagramTables(id, tables)),
+    saveDiagramPositions: (id: string, positions: TablePosition[]): Promise<null> =>
+        unwrap(commands.saveDiagramPositions(id, positions)),
+    saveDiagramOptions: (id: string, options: string, viewport: string | null): Promise<null> =>
+        unwrap(commands.saveDiagramOptions(id, options, viewport)),
+    createDiagramGroup: (id: string, name: string, color: string, tables: TableName[]): Promise<string> =>
+        unwrap(commands.createDiagramGroup(id, name, color, tables)),
+    updateDiagramGroup: (id: string, group: string, name: string, color: string): Promise<null> =>
+        unwrap(commands.updateDiagramGroup(id, group, name, color)),
+    deleteDiagramGroup: (id: string, group: string): Promise<null> => unwrap(commands.deleteDiagramGroup(id, group)),
+    setTableGroups: (id: string, changes: TableGroupChange_Deserialize[]): Promise<null> =>
+        unwrap(commands.setTableGroups(id, changes)),
+    groupDiagramBySchema: (id: string, colors: string[]): Promise<null> =>
+        unwrap(commands.groupDiagramBySchema(id, colors)),
+    diagramText: (id: string, format: TextFormat): Promise<string> => unwrap(commands.diagramText(id, format)),
+    writeTextFile: (path: string, text: string): Promise<null> => unwrap(commands.writeTextFile(path, text)),
+    writePngFile: (path: string, png: string): Promise<null> => unwrap(commands.writePngFile(path, png)),
+    copyPng: (png: string): Promise<null> => unwrap(commands.copyPng(png)),
 };

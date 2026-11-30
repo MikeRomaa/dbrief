@@ -76,6 +76,7 @@ export function RemoveDialog({ item, name, onConfirm, onClose }: RemoveDialogPro
                                 {counts.history} history {counts.history === 1 ? "entry" : "entries"}
                             </li>
                         )}
+                        {counts.diagrams > 0 && <li>{plural(counts.diagrams, "diagram")}</li>}
                     </ul>
                     <p className={styles.dialogText}>Open sessions are closed. There is no undo.</p>
                 </>

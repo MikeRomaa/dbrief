@@ -101,11 +101,44 @@ pub struct SchemaColumn {
     pub pk_ordinal: Option<u32>,
 }
 
+/// A foreign key from `table`'s `columns` to `ref_table`'s `ref_columns`, in key order. Rules are
+/// the SQL words (`CASCADE`, `SET NULL`, `SET DEFAULT`, `RESTRICT`, `NO ACTION`). `one_to_one` is set
+/// when the key's columns, as a set, are exactly the table's primary key or a unique key (no
+/// predicate, no expressions). SQLite keys have no name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ForeignKey {
+    pub schema: String,
+    pub table: String,
+    pub name: Option<String>,
+    pub columns: Vec<String>,
+    pub ref_schema: String,
+    pub ref_table: String,
+    pub ref_columns: Vec<String>,
+    pub on_delete: String,
+    pub on_update: String,
+    pub one_to_one: bool,
+}
+
 /// Everything loaded from a database in one refresh.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Snapshot {
     pub objects: Vec<SchemaObject>,
     pub columns: Vec<SchemaColumn>,
+    pub foreign_keys: Vec<ForeignKey>,
+}
+
+/// Whether `columns`, as a set, equal one of `keys` (each a set of column names).
+pub(crate) fn covers_exactly(columns: &[String], keys: &[Vec<String>]) -> bool {
+    let mut wanted: Vec<&str> = columns.iter().map(String::as_str).collect();
+    wanted.sort_unstable();
+    wanted.dedup();
+    keys.iter().any(|key| {
+        let mut have: Vec<&str> = key.iter().map(String::as_str).collect();
+        have.sort_unstable();
+        have.dedup();
+        !have.is_empty() && have == wanted
+    })
 }
 
 /// Names one object of a connection. `detail` tells overloaded functions apart.

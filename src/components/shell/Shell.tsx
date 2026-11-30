@@ -3,6 +3,7 @@ import { LucideProvider } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ConnectionsView } from "@/components/connections/ConnectionsView";
+import { DiagramsPanel } from "@/components/diagrams/DiagramsPanel";
 import { ExplorerPanel } from "@/components/explorer/ExplorerPanel";
 import { HistoryPanel } from "@/components/history/HistoryPanel";
 import { ScriptsPanel } from "@/components/scripts/ScriptsPanel";
@@ -29,6 +30,7 @@ import { useTabs } from "@/hooks/useTabs";
 import { useWindowHeight, useWindowWidth } from "@/hooks/useWindowSize";
 import { activeConnection } from "@/lib/connections/activeConnection";
 import { colorTagVar, plural } from "@/lib/connections/connectionFormat";
+import { diagramKey, listenForDiagramChanges, parseDiagramKey } from "@/lib/diagrams/diagrams";
 import { revealConnection } from "@/lib/explorer/reveal";
 import { type HistoryEntry, historyKey, listenForHistoryChanges, parseHistoryKey } from "@/lib/history/history";
 import { listenForSchemaChanges } from "@/lib/schema/schemaStore";
@@ -84,6 +86,7 @@ export function Shell() {
 
     useEffect(() => listenForSchemaChanges((id) => names.current.connections.get(id)?.name ?? "Schema"), []);
     useEffect(() => listenForHistoryChanges(), []);
+    useEffect(() => listenForDiagramChanges(), []);
 
     // Tables open in the editor area, which the Connections view hides.
     const openTable = useCallback(
@@ -105,6 +108,17 @@ export function Shell() {
             tabs.dispatch({ type: "open", path: historyKey(entry.id), preview });
             if (layout.activeRailItem === "connections" || layout.activeRailItem === "settings") {
                 dispatch({ type: "openRailItem", item: "history" });
+            }
+        },
+        [tabs.dispatch, dispatch, layout.activeRailItem],
+    );
+
+    // Diagrams too; from the Connections view or Settings, the Diagrams panel comes along.
+    const openDiagram = useCallback(
+        (id: string, preview: boolean) => {
+            tabs.dispatch({ type: "open", path: diagramKey(id), preview });
+            if (layout.activeRailItem === "connections" || layout.activeRailItem === "settings") {
+                dispatch({ type: "openRailItem", item: "diagrams" });
             }
         },
         [tabs.dispatch, dispatch, layout.activeRailItem],
@@ -210,7 +224,11 @@ export function Shell() {
                             <>
                                 <SidePanel item={layout.activeRailItem} width={sideWidth}>
                                     {layout.activeRailItem === "explorer" ? (
-                                        <ExplorerPanel connections={connections} onOpenTable={openTable} />
+                                        <ExplorerPanel
+                                            connections={connections}
+                                            onOpenTable={openTable}
+                                            onOpenDiagram={openDiagram}
+                                        />
                                     ) : layout.activeRailItem === "scripts" ? (
                                         <ScriptsPanel
                                             tree={scriptTree.tree}
@@ -229,6 +247,12 @@ export function Shell() {
                                             onOpenScript={(path) =>
                                                 tabs.dispatch({ type: "open", path, preview: false })
                                             }
+                                        />
+                                    ) : layout.activeRailItem === "diagrams" ? (
+                                        <DiagramsPanel
+                                            connections={connections}
+                                            activeId={tabs.tabs.active ? parseDiagramKey(tabs.tabs.active) : null}
+                                            onOpen={openDiagram}
                                         />
                                     ) : undefined}
                                 </SidePanel>

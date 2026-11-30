@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { AddToDiagramDialog } from "@/components/diagrams/DiagramDialogs";
 import { EngineIcon } from "@/components/ui/EngineIcon";
 import { ContextMenu, type MenuEntry } from "@/components/ui/Menu";
 import { useCommands } from "@/hooks/useCommands";
@@ -25,6 +26,7 @@ import { useStore } from "@/hooks/useStore";
 import { activeConnection } from "@/lib/connections/activeConnection";
 import { colorTagVar } from "@/lib/connections/connectionFormat";
 import { confirmDisconnect } from "@/lib/connections/disconnect";
+import { diagramsStore, revealInDiagram } from "@/lib/diagrams/diagrams";
 import { revealConnection } from "@/lib/explorer/reveal";
 import {
     buildForest,
@@ -55,6 +57,7 @@ import controls from "@/components/ui/controls.module.css";
 interface ExplorerPanelProps {
     connections: ConnectionsState;
     onOpenTable: (table: TableRef, preview: boolean, view?: "data" | "columns") => void;
+    onOpenDiagram: (id: string, preview: boolean) => void;
 }
 
 const ROW_HEIGHT = 24;
@@ -87,7 +90,7 @@ function withEntry<T>(all: Versioned<T>, id: string, version: number, key: strin
     return new Map(all).set(id, { version, map });
 }
 
-export function ExplorerPanel({ connections, onOpenTable }: ExplorerPanelProps) {
+export function ExplorerPanel({ connections, onOpenTable, onOpenDiagram }: ExplorerPanelProps) {
     const commands = useCommands();
     const activeId = useStore(activeConnection);
     const schemas = useStore(schemaStore);
@@ -101,6 +104,8 @@ export function ExplorerPanel({ connections, onOpenTable }: ExplorerPanelProps) 
     const [activeKey, setActiveKey] = useState<string | null>(null);
     const [menu, setMenu] = useState<{ x: number; y: number; row: ForestRow } | null>(null);
     const [problem, setProblem] = useState<string | null>(null);
+    const [addToDiagram, setAddToDiagram] = useState<{ connectionId: string; object: SchemaObject } | null>(null);
+    const diagrams = useStore(diagramsStore).diagrams;
     const [scroll, setScroll] = useState({ top: 0, height: 400 });
     const listRef = useRef<HTMLDivElement>(null);
     const connectFlow = useConnectFlow(connections.persistentSecrets, setProblem);
@@ -332,6 +337,12 @@ export function ExplorerPanel({ connections, onOpenTable }: ExplorerPanelProps) 
             { label: "Copy DDL", onSelect: () => void copyDdl(id, object) },
         );
         if (ref) entries.push({ label: "Count rows", onSelect: () => void countRows(id, object) });
+        if (object.kind === "table") {
+            entries.push("separator", {
+                label: "Add to diagram…",
+                onSelect: () => setAddToDiagram({ connectionId: id, object }),
+            });
+        }
         return entries;
     };
 
@@ -531,6 +542,25 @@ export function ExplorerPanel({ connections, onOpenTable }: ExplorerPanelProps) 
                 />
             )}
             {connectFlow.prompt}
+            {addToDiagram && (
+                <AddToDiagramDialog
+                    table={displayName(addToDiagram.object.schema, addToDiagram.object.name)}
+                    diagrams={diagrams.filter((d) => d.connection_id === addToDiagram.connectionId)}
+                    onAdd={async (target) => {
+                        const table = { schema: addToDiagram.object.schema, table: addToDiagram.object.name };
+                        let id: string;
+                        if ("id" in target) {
+                            id = target.id;
+                            await backend.addDiagramTables(id, [table]);
+                        } else {
+                            id = await backend.createDiagram(addToDiagram.connectionId, target.name, [table]);
+                        }
+                        onOpenDiagram(id, false);
+                        revealInDiagram.set({ id, tables: [table] });
+                    }}
+                    onClose={() => setAddToDiagram(null)}
+                />
+            )}
         </div>
     );
 }
