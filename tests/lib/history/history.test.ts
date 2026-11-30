@@ -39,6 +39,7 @@ function entry(patch: Partial<HistoryEntry> = {}): HistoryEntry {
         source_line: 4,
         source_entry: null,
         txn_state: "auto-commit",
+        explain_run: null,
         ...patch,
     };
 }
@@ -109,6 +110,7 @@ describe("entry text", () => {
         expect(entryTags(entry({ kind: "ddl", status: "blocked" }))).toEqual(["DDL", "Blocked"]);
         expect(entryTags(entry({ kind: "write", txn_state: "rolled-back" }))).toEqual(["Rolled back"]);
         expect(entryTags(entry({ kind: "write", txn_state: "lost" }))).toEqual(["Rolled back"]);
+        expect(entryTags(entry({ explain_run: "r1", txn_state: "rolled-back" }))).toEqual(["Explain", "Rolled back"]);
     });
 
     it("describe rows and durations", () => {

@@ -127,6 +127,7 @@ fn entry(connection_id: Uuid, sql: &str, at_ms: i64) -> NewEntry {
         },
         txn_id: None,
         txn_state: TxnState::AutoCommit,
+        explain_run: None,
     }
 }
 

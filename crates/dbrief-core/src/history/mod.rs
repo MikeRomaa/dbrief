@@ -129,6 +129,8 @@ pub struct HistoryEntry {
     #[cfg_attr(feature = "specta", specta(type = Option<f64>))]
     pub source_entry: Option<i64>,
     pub txn_state: TxnState,
+    /// Set on Explain entries: the saved run they produced, which may since be gone.
+    pub explain_run: Option<Uuid>,
 }
 
 /// An entry to store, as a session reports it. The SQL is masked and truncated when stored.
@@ -148,6 +150,8 @@ pub struct NewEntry {
     pub origin: Origin,
     pub txn_id: Option<String>,
     pub txn_state: TxnState,
+    /// The saved explain run this entry produced (see `explain`).
+    pub explain_run: Option<Uuid>,
 }
 
 /// Now as Unix milliseconds, for [`NewEntry::started_at_ms`].

@@ -31,7 +31,7 @@ Source: Claude Design project "SQL Editor Views" (round 1), built on the **Contr
 
 | Data                                                  | Where                                           |
 | ----------------------------------------------------- | ----------------------------------------------- |
-| Connections, folders, history, schema cache, diagrams | Local SQLite database in the app data directory |
+| Connections, folders, history, schema cache, diagrams, saved explain plans | Local SQLite database in the app data directory |
 | Settings                                              | `settings.toml` in the app data directory       |
 | Passwords and SSH secrets                             | OS credential store (see Connections)           |
 | Scripts                                               | Plain `.sql` files in a folder on disk          |
@@ -122,7 +122,7 @@ Sessions and concurrency:
   - Import always adds the connections as new entries, keeping the file's folder structure under a chosen parent folder.
 - **Open SQLite files directly:** drag a database file onto the app, or use the OS "Open with" menu. This creates a connection, or reuses the existing one for that path.
   - "Open with" is registered for `.db`, `.sqlite`, `.sqlite3`, `.db3` and `.s3db`.
-- **Removing a connection** deletes everything tied to it: history, diagrams, schema cache and credential store entries.
+- **Removing a connection** deletes everything tied to it: history, diagrams, saved explain plans, schema cache and credential store entries.
 - **Deleting a folder** deletes the folder, its subfolders and every connection in them, with the same cleanup as above.
 - Both actions show a confirm dialog listing what will be deleted (e.g. 3 connections, 412 history entries, 2 diagrams). There is no undo.
 - Connection inspector: connect, edit, duplicate, change access level, connection details, safety toggles (confirm before commit, manual transactions), recent queries, remove.
@@ -202,7 +202,7 @@ Sessions and concurrency:
 - Deleting a script moves the file to the OS trash (Trash / Recycle Bin).
 - **External changes** (e.g. `git pull`): the app reloads the file silently if the tab has no unsaved edits; otherwise it asks which version to keep.
 - Each script tab is bound to **one connection**, chosen in the toolbar.
-- Toolbar: Run (⌘⏎), Run all, Explain, Stop, connection + access badge, schema picker, transaction mode, Format.
+- Toolbar: Run (⌘⏎), Run all, Explain (⇧⌘E), Stop, connection + access badge, schema picker, transaction mode, Format.
 - **Statement boundaries:** Run executes the statement under the cursor, or the selection if there is one. Statements are split on semicolons, ignoring semicolons inside strings, comments and dollar-quoted bodies.
 - Syntax highlighting.
 - **Autocomplete** suggests:
@@ -217,7 +217,7 @@ Sessions and concurrency:
 - **Results shown inline** under each statement (row count and duration per result) by default. A setting moves results to the bottom panel instead. Any inline result can be popped out to the bottom panel or its own tab. Results are fetched in pages of a configurable size.
 - Errors show inline with a code and message.
 - Running queries show elapsed time and a Cancel button.
-- Bottom tabs: Log, History, Explain.
+- Bottom tabs: Log, History.
 
 ### Log
 
@@ -240,27 +240,31 @@ Results and tables export to:
 
 ## 5. Explain analyze
 
-- Opens as its own tab for a statement.
-- Runs inside a rolled-back transaction.
-- **PostgreSQL:** full plan view.
-  - Views: Plan (node tree), Table, Raw.
-  - Highlight nodes by Duration, Rows, Cost or Buffers.
-  - Each node shows exclusive time, % of total, cost, rows and row misestimates (over/under ×).
-  - Summary: planning time, execution time, rows. Actions: Re-run, Compare, Export.
-  - Node inspector: timings, loops, actual vs planned rows, filter, shared buffers (hit/read).
-- **SQLite:** simplified plan tree from `EXPLAIN QUERY PLAN`, with no timing or cost bars.
+- Explain (⇧⌘E) in a script tab, or in a history entry's tab, opens the statement under the cursor (or the selection) in its own explain tab, as a preview tab. The tab has its own session.
+- **PostgreSQL:** `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)`, plus `SETTINGS` on 12 and later, runs between `BEGIN` and `ROLLBACK`, so nothing it changes is kept. The rollback is sent after errors, Stop and timeouts too.
+  - Toolbar toggles: **Analyze** (on by default; off shows estimates only, without running the statement) and **Verbose** (output columns and schema-qualified names).
+  - Explain analyze on a write or DDL statement asks first, naming the statement and connection, and says that sequence values and anything sent outside the database aren't rolled back. Options: Run and roll back, Estimates only, Cancel. When the access level doesn't allow running the statement, the tab shows estimates and says why.
+  - Views: Plan (node tree), Graph (boxes and arrows, root at the top, with pan, zoom and fit), Table (sortable), Raw (the JSON as returned).
+  - Highlight nodes by Duration, Rows, Cost or Buffers (Duration and Buffers need Analyze).
+  - Each node shows exclusive time, % of total, cost, rows and row misestimates (over/under ×), loops, and "never executed". Graph arrows are as wide as the rows they pass up.
+  - Summary: planning time, execution time, rows, shared buffers, triggers and JIT. Actions: Re-run, Compare, Export.
+  - Node inspector: timings, loops, actual vs planned rows, filters and conditions, rows removed, buffers, output columns, workers, and sort, hash and cache details.
+- **Saved plans:** every completed explain is saved with its plan, so explain tabs restore on relaunch. Plans are kept 90 days, like history, and deleted with their connection.
+- **Compare** picks another saved run of the same statement, from any connection, and shows both summaries with the changes. Plans of the same shape line up node for node (in the graph as one overlay showing both runs' values, or side by side); plans of different shapes show side by side, with matching nodes selected together and the rest marked "only in this run".
+- **Export:** JSON (as explain.dalibo.com and explain.depesz.com read it), text in PostgreSQL's indented style, and from the Graph view PNG at 2x, SVG and copy as image.
+- **SQLite:** the plan tree and graph from `EXPLAIN QUERY PLAN` (which never runs the statement), with full scans and temporary B-trees marked, a Raw view of the rows, and text and image export. No timings, costs or highlight.
 
 ## 6. History
 
 - Every statement the user runs across all connections, grouped by day. The app's own SQL (page loads, counts, schema loading, the implicit `BEGIN` of manual mode) is not recorded.
 - A grid commit or apply is **one entry** for the whole batch, tagged Grid commit.
 - Filters: text search, All / Reads / Writes / Errors, connection.
-- Each entry: time, SQL preview, status, connection, rows + duration, tags (e.g. Grid commit, DDL, Rolled back, Blocked).
+- Each entry: time, SQL preview, status, connection, rows + duration, tags (e.g. Grid commit, DDL, Rolled back, Blocked, Explain).
 - Selecting an entry opens a preview tab: full SQL, run details (status, connection, folder, start time, duration, rows, transaction, source file:line), and earlier runs of the same statement.
 - The transaction detail follows the transaction to its end: auto-commit, open, committed, rolled back or lost.
 - History stores **SQL and run stats only, no result rows**. The SQL is stored as sent, with query parameters filled in.
 - Passwords in `CREATE` / `ALTER ROLE` / `USER` statements are stored masked. Entries over 64 kB are truncated. Masked and truncated entries can't run again.
-- Actions: Run again, Open in new script, Copy SQL, Remove from history.
+- Actions: Run again, Explain, Open in new script, Copy SQL, Remove from history. An Explain entry has Open plan, and its Run again explains it again in an explain tab.
 - **Run again** runs the statement in the history tab's own session and shows the result there. Writes and DDL ask first. The tab follows the connection's transaction mode, like a script tab.
 - The bottom panel's **History** tab lists the active script or table tab's own runs.
 - The connection inspector's Recent queries lists the connection's latest entries.

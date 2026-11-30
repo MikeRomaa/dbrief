@@ -217,6 +217,7 @@ pub struct DeleteCounts {
     pub connections: u32,
     pub history: u32,
     pub diagrams: u32,
+    pub plans: u32,
 }
 
 #[cfg(test)]

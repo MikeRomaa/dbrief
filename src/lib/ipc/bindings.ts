@@ -158,6 +158,19 @@ export const commands = {
 	writePngFile: (path: string, png: string) => typedError<null, string>(__TAURI_INVOKE("write_png_file", { path, png })),
 	/**  Puts a PNG (base64, optionally as a data URL) on the clipboard as an image. */
 	copyPng: (png: string) => typedError<null, string>(__TAURI_INVOKE("copy_png", { png })),
+	/**
+	 *  What the UI checks before explaining: the statement's kind, whether Analyze may run it, and why
+	 *  it can't be explained at all.
+	 */
+	checkExplain: (sql: string, engine: Engine, level: AccessLevel) => __TAURI_INVOKE<ExplainCheck_Serialize>("check_explain", { sql, engine, level }),
+	/**  Explains a statement in the tab's session and saves the run under the request's id. */
+	explainStatement: (sessionId: string, request: ExplainRequest_Deserialize) => typedError<ExplainResult_Serialize, RunError_Serialize>(__TAURI_INVOKE("explain_statement", { sessionId, request })),
+	/**  A saved run, or `None` once it was pruned or its connection removed. */
+	getExplainRun: (id: string) => typedError<ExplainRun_Serialize | null, string>(__TAURI_INVOKE("get_explain_run", { id })),
+	/**  Whether a run is still saved, for Explain entries in history. */
+	explainRunExists: (id: string) => typedError<boolean, string>(__TAURI_INVOKE("explain_run_exists", { id })),
+	/**  Other saved runs of the same statement, newest first, for Compare. */
+	explainRunsLike: (id: string) => typedError<ExplainRunSummary_Serialize[], string>(__TAURI_INVOKE("explain_runs_like", { id })),
 };
 
 /** Events */
@@ -456,6 +469,7 @@ export type DeleteCounts = {
 	connections: number,
 	history: number,
 	diagrams: number,
+	plans: number,
 };
 
 /**
@@ -735,6 +749,168 @@ export type Editor_Serialize = {
 /**  Database engine of a connection. */
 export type Engine = "postgres" | "sqlite";
 
+/**
+ *  What the UI needs before an explain: the statement's own kind (for the confirm on writes),
+ *  whether Analyze is allowed at the access level, and why the statement can't be explained, if it
+ *  can't.
+ */
+export type ExplainCheck = ExplainCheck_Serialize | ExplainCheck_Deserialize;
+
+/**
+ *  What the UI needs before an explain: the statement's own kind (for the confirm on writes),
+ *  whether Analyze is allowed at the access level, and why the statement can't be explained, if it
+ *  can't.
+ */
+export type ExplainCheck_Deserialize = {
+	kind: StatementKind,
+	analyze_allowed: boolean,
+	refused?: string | null,
+};
+
+/**
+ *  What the UI needs before an explain: the statement's own kind (for the confirm on writes),
+ *  whether Analyze is allowed at the access level, and why the statement can't be explained, if it
+ *  can't.
+ */
+export type ExplainCheck_Serialize = {
+	kind: StatementKind,
+	analyze_allowed: boolean,
+	refused: string | null,
+};
+
+/**  What the user asked for. Buffers always comes with Analyze; Verbose is PostgreSQL only. */
+export type ExplainOptions = {
+	analyze: boolean,
+	verbose: boolean,
+};
+
+/**
+ *  One explain to run. `id` names the saved run (the frontend makes it, so its tab exists while the
+ *  explain runs). `schema` is the `search_path` schema the tab ran with, saved for Re-run.
+ */
+export type ExplainRequest = ExplainRequest_Serialize | ExplainRequest_Deserialize;
+
+/**
+ *  One explain to run. `id` names the saved run (the frontend makes it, so its tab exists while the
+ *  explain runs). `schema` is the `search_path` schema the tab ran with, saved for Re-run.
+ */
+export type ExplainRequest_Deserialize = {
+	id: string,
+	sql: string,
+	options: ExplainOptions,
+	schema?: string | null,
+	origin: Origin,
+};
+
+/**
+ *  One explain to run. `id` names the saved run (the frontend makes it, so its tab exists while the
+ *  explain runs). `schema` is the `search_path` schema the tab ran with, saved for Re-run.
+ */
+export type ExplainRequest_Serialize = {
+	id: string,
+	sql: string,
+	options: ExplainOptions,
+	schema: string | null,
+	origin: Origin,
+};
+
+/**
+ *  A finished explain. `analyze_blocked` is the statement's kind when Analyze was asked for but the
+ *  access level doesn't allow running it, so the plan shows estimates.
+ */
+export type ExplainResult = ExplainResult_Serialize | ExplainResult_Deserialize;
+
+/**
+ *  A finished explain. `analyze_blocked` is the statement's kind when Analyze was asked for but the
+ *  access level doesn't allow running it, so the plan shows estimates.
+ */
+export type ExplainResult_Deserialize = {
+	run: ExplainRun_Deserialize,
+	analyze_blocked?: StatementKind | null,
+};
+
+/**
+ *  A finished explain. `analyze_blocked` is the statement's kind when Analyze was asked for but the
+ *  access level doesn't allow running it, so the plan shows estimates.
+ */
+export type ExplainResult_Serialize = {
+	run: ExplainRun_Serialize,
+	analyze_blocked: StatementKind | null,
+};
+
+/**
+ *  A saved run. `plan` is PostgreSQL's JSON as returned, or a JSON array of SQLite's
+ *  `EXPLAIN QUERY PLAN` rows (`{"id", "parent", "detail"}`).
+ */
+export type ExplainRun = ExplainRun_Serialize | ExplainRun_Deserialize;
+
+/**  A saved run without its plan, for the Compare picker. */
+export type ExplainRunSummary = ExplainRunSummary_Serialize | ExplainRunSummary_Deserialize;
+
+/**  A saved run without its plan, for the Compare picker. */
+export type ExplainRunSummary_Deserialize = {
+	id: string,
+	connection_id: string,
+	started_at: string,
+	options: ExplainOptions,
+	planning_ms?: number | null,
+	execution_ms?: number | null,
+	rows?: number | null,
+};
+
+/**  A saved run without its plan, for the Compare picker. */
+export type ExplainRunSummary_Serialize = {
+	id: string,
+	connection_id: string,
+	started_at: string,
+	options: ExplainOptions,
+	planning_ms: number | null,
+	execution_ms: number | null,
+	rows: number | null,
+};
+
+/**
+ *  A saved run. `plan` is PostgreSQL's JSON as returned, or a JSON array of SQLite's
+ *  `EXPLAIN QUERY PLAN` rows (`{"id", "parent", "detail"}`).
+ */
+export type ExplainRun_Deserialize = {
+	id: string,
+	connection_id: string,
+	started_at: string,
+	duration_ms: number | null,
+	sql: string,
+	schema?: string | null,
+	options: ExplainOptions,
+	engine: Engine,
+	server_version: string,
+	plan: string,
+	planning_ms?: number | null,
+	execution_ms?: number | null,
+	rows?: number | null,
+	origin: Origin,
+};
+
+/**
+ *  A saved run. `plan` is PostgreSQL's JSON as returned, or a JSON array of SQLite's
+ *  `EXPLAIN QUERY PLAN` rows (`{"id", "parent", "detail"}`).
+ */
+export type ExplainRun_Serialize = {
+	id: string,
+	connection_id: string,
+	started_at: string,
+	duration_ms: number | null,
+	sql: string,
+	schema: string | null,
+	options: ExplainOptions,
+	engine: Engine,
+	server_version: string,
+	plan: string,
+	planning_ms: number | null,
+	execution_ms: number | null,
+	rows: number | null,
+	origin: Origin,
+};
+
 export type ExportFormat = "csv" | "json" | "sql";
 
 export type Folder = Folder_Serialize | Folder_Deserialize;
@@ -899,6 +1075,8 @@ export type HistoryEntry_Deserialize = {
 	source_line?: number | null,
 	source_entry?: number | null,
 	txn_state: TxnState,
+	/**  Set on Explain entries: the saved run they produced, which may since be gone. */
+	explain_run?: string | null,
 };
 
 /**
@@ -924,6 +1102,8 @@ export type HistoryEntry_Serialize = {
 	source_line: number | null,
 	source_entry: number | null,
 	txn_state: TxnState,
+	/**  Set on Explain entries: the saved run they produced, which may since be gone. */
+	explain_run: string | null,
 };
 
 export type HistoryFilter = HistoryFilter_Serialize | HistoryFilter_Deserialize;

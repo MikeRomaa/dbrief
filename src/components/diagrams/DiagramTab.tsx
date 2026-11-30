@@ -76,16 +76,8 @@ import {
     type View,
     zoomAt,
 } from "@/lib/diagrams/geometry";
-import {
-    exportFileName,
-    measureText,
-    PNG_SCALE,
-    pngDataUrl,
-    renderPng,
-    resetMeasures,
-    svgDocument,
-} from "@/lib/diagrams/image";
 import { autoLayout } from "@/lib/diagrams/layout";
+import { exportFileName, measureText, PNG_SCALE, pngDataUrl, renderPng, resetMeasures, svgDocument } from "@/lib/image";
 import { backend, errorMessage } from "@/lib/ipc/backend";
 import type {
     DiagramDetail_Serialize,

@@ -1,5 +1,5 @@
 import { save as chooseSaveFile } from "@tauri-apps/plugin-dialog";
-import { Copy, FilePlus, Play, Square, Trash2 } from "lucide-react";
+import { Copy, FilePlus, Play, ScanSearch, Square, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { HistoryList } from "@/components/history/HistoryList";
@@ -16,6 +16,7 @@ import { activeConnection } from "@/lib/connections/activeConnection";
 import { ACCESS_LABELS, plural } from "@/lib/connections/connectionFormat";
 import { folderPath } from "@/lib/connections/connectionTree";
 import { createSqlViewer } from "@/lib/editor/sqlEditor";
+import { DEFAULT_EXPLAIN_OPTIONS, openExplainRun, requestExplain } from "@/lib/explain/explain";
 import { copyEntrySql, openInNewScript, removeEntry, runAgainRequest } from "@/lib/history/actions";
 import {
     dateTimeLabel,
@@ -97,6 +98,8 @@ export function HistoryTab({
     const [running, setRunning] = useState(false);
     const [hasResult, setHasResult] = useState(false);
     const [pending, setPending] = useState<Pending | null>(null);
+    // For Explain entries: whether their saved plan is still there.
+    const [planSaved, setPlanSaved] = useState(false);
     const results = useMemo(createResultStore, []);
     const runCount = useRef(0);
     const version = useStore(historyVersion);
@@ -124,6 +127,52 @@ export function HistoryTab({
     useEffect(() => {
         void load();
     }, [load]);
+
+    const explainRun = entry?.explain_run ?? null;
+    useEffect(() => {
+        if (!explainRun) return setPlanSaved(false);
+        let cancelled = false;
+        backend
+            .explainRunExists(explainRun)
+            .then((saved) => !cancelled && setPlanSaved(saved))
+            .catch(() => !cancelled && setPlanSaved(false));
+        return () => {
+            cancelled = true;
+        };
+    }, [explainRun]);
+
+    /** Explains the entry's statement in a new explain tab. */
+    const explain = () => {
+        if (!entry) return;
+        const blocker = runAgainBlocker(entry);
+        if (blocker) return setProblem(blocker);
+        requestExplain({
+            connectionId: entry.connection_id,
+            sql: entry.sql,
+            options: DEFAULT_EXPLAIN_OPTIONS,
+            schema: null,
+            origin: { kind: "history", entry: entry.id },
+        });
+    };
+
+    /** Run again on an Explain entry: explains its statement again, with the same options and schema. */
+    const explainAgain = async () => {
+        if (!entry?.explain_run) return;
+        try {
+            const saved = await backend.getExplainRun(entry.explain_run);
+            if (!saved)
+                return setProblem("This explain's saved plan is gone, so its statement can't be explained again here.");
+            requestExplain({
+                connectionId: saved.connection_id,
+                sql: saved.sql,
+                options: saved.options,
+                schema: saved.schema,
+                origin: { kind: "history", entry: entry.id },
+            });
+        } catch (e) {
+            setProblem(errorMessage(e));
+        }
+    };
 
     // Runs (here or elsewhere) and transaction ends change the details and the other runs.
     useEffect(() => {
@@ -201,9 +250,10 @@ export function HistoryTab({
         }
     };
 
-    /** Run again: writes and DDL ask first. */
+    /** Run again: writes and DDL ask first. Explain entries explain again in an explain tab. */
     const requestRun = () => {
         if (!entry || running) return;
+        if (entry.explain_run) return void explainAgain();
         const blocker = runAgainBlocker(entry);
         if (blocker) return setProblem(blocker);
         if (entry.kind !== "read") return setPending({ kind: "confirm-run" });
@@ -367,7 +417,14 @@ export function HistoryTab({
         );
     }
 
-    const runBlocker = runAgainBlocker(entry);
+    const runBlocker = entry.explain_run
+        ? planSaved
+            ? null
+            : "This explain's saved plan is gone, so it can't be explained again here."
+        : runAgainBlocker(entry);
+    const explainBlocker = entry.explain_run
+        ? "This entry is already an explain; use Run again or Open plan."
+        : runAgainBlocker(entry);
     const scriptBlocker = openBlocker(entry);
     const folder = connection ? folderPath(connections.index, connection.folder_id).join(" / ") : "";
     const tags = entryTags(entry);
@@ -391,6 +448,29 @@ export function HistoryTab({
                     <Square size={11} />
                     Stop
                 </button>
+                {entry.explain_run ? (
+                    <button
+                        type="button"
+                        className={controls.button}
+                        disabled={!planSaved}
+                        onClick={() => entry.explain_run && openExplainRun(entry.explain_run)}
+                        {...tooltip(planSaved ? "Open the saved plan" : "The saved plan is gone")}
+                    >
+                        <ScanSearch size={12} />
+                        Open plan
+                    </button>
+                ) : (
+                    <button
+                        type="button"
+                        className={controls.button}
+                        disabled={explainBlocker !== null}
+                        onClick={explain}
+                        {...tooltip(explainBlocker ?? "Explain this statement")}
+                    >
+                        <ScanSearch size={12} />
+                        Explain
+                    </button>
+                )}
                 <span className={scriptStyles.divider} />
                 <button
                     type="button"

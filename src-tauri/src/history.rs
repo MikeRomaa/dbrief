@@ -5,6 +5,7 @@
 
 use std::time::Duration;
 
+use dbrief_core::explain::ExplainRepo;
 use dbrief_core::history::{
     HistoryCursor, HistoryEntry, HistoryFilter, HistoryRecorder, HistoryRepo, HistorySource,
     RETENTION_DAYS,
@@ -38,8 +39,8 @@ fn emit_changed(app: &AppHandle) {
 }
 
 /// Starts the writer, marks transactions left open by the last run as rolled back, and prunes old
-/// entries now and once a day. Call from setup, on the async runtime.
-pub async fn start(app: &AppHandle, repo: HistoryRepo) -> HistoryRecorder {
+/// entries and saved explain runs now and once a day. Call from setup, on the async runtime.
+pub async fn start(app: &AppHandle, repo: HistoryRepo, explain: ExplainRepo) -> HistoryRecorder {
     if let Err(e) = repo.sweep_open().await {
         tracing::warn!("could not update open transactions in history: {e}");
     }
@@ -52,6 +53,9 @@ pub async fn start(app: &AppHandle, repo: HistoryRepo) -> HistoryRecorder {
                 Ok(0) => {}
                 Ok(_) => emit_changed(&handle),
                 Err(e) => tracing::warn!("could not prune history: {e}"),
+            }
+            if let Err(e) = explain.prune(RETENTION_DAYS).await {
+                tracing::warn!("could not prune explain runs: {e}");
             }
             tokio::time::sleep(PRUNE_EVERY).await;
         }

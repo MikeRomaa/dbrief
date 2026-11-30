@@ -36,6 +36,7 @@ export interface EditorCallbacks {
     onChange: (text: string) => void;
     onRun: () => void;
     onRunAll: () => void;
+    onExplain: () => void;
     onFormat: () => void;
     onCommit: () => void;
     onBlur: () => void;
@@ -339,6 +340,14 @@ export function createSqlEditor(
             preventDefault: true,
             run: () => {
                 callbacks().onRunAll();
+                return true;
+            },
+        },
+        {
+            key: "Shift-Mod-e",
+            preventDefault: true,
+            run: () => {
+                callbacks().onExplain();
                 return true;
             },
         },

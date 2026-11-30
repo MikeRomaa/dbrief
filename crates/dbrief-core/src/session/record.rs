@@ -10,13 +10,13 @@ use crate::history::{NewEntry, Origin, RunStatus, TxnState, now_ms};
 
 /// The state of a run as it started, to tell afterwards which transaction it belonged to.
 pub(super) struct RunStart {
-    started_at_ms: i64,
-    started: Instant,
+    pub(super) started_at_ms: i64,
+    pub(super) started: Instant,
     txn_ends: u64,
 }
 
 /// Status, error code and message of a failed run.
-fn failure(e: &SessionError) -> (RunStatus, Option<String>, String) {
+pub(super) fn failure(e: &SessionError) -> (RunStatus, Option<String>, String) {
     match e {
         SessionError::Blocked { .. } => (RunStatus::Blocked, None, e.to_string()),
         SessionError::Canceled | SessionError::QueryTimeout(_) => {
@@ -87,6 +87,7 @@ impl Session {
             origin,
             txn_id,
             txn_state,
+            explain_run: None,
         };
 
         match &result {
@@ -157,6 +158,7 @@ impl Session {
             },
             txn_id,
             txn_state,
+            explain_run: None,
         };
 
         match result {

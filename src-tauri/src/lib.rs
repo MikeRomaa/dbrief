@@ -4,6 +4,7 @@ mod commands;
 mod connections;
 mod diagrams;
 mod edit;
+mod explain;
 mod history;
 mod run;
 mod schema;
@@ -13,6 +14,7 @@ use std::sync::Mutex;
 
 use dbrief_core::connections::ConnectionRepo;
 use dbrief_core::diagrams::DiagramRepo;
+use dbrief_core::explain::ExplainRepo;
 use dbrief_core::history::HistoryRepo;
 use dbrief_core::schema::SchemaCache;
 use dbrief_core::scripts::ScriptWatcher;
@@ -35,6 +37,7 @@ pub struct AppState {
     pub script_watcher: Mutex<Option<ScriptWatcher>>,
     pub history: HistoryRepo,
     pub diagrams: DiagramRepo,
+    pub explain: ExplainRepo,
 }
 
 /// Builds the tauri-specta command set. Also used by the `export_bindings` test.
@@ -145,6 +148,11 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             diagrams::write_text_file,
             diagrams::write_png_file,
             diagrams::copy_png,
+            explain::check_explain,
+            explain::explain_statement,
+            explain::get_explain_run,
+            explain::explain_run_exists,
+            explain::explain_runs_like,
         ])
 }
 
@@ -182,7 +190,12 @@ pub fn run() {
             let history = HistoryRepo::new(storage_pool.clone());
             let sessions = SessionManager::default();
             let handle = app.handle().clone();
-            let recorder = tauri::async_runtime::block_on(history::start(&handle, history.clone()));
+            let explain = ExplainRepo::new(storage_pool.clone());
+            let recorder = tauri::async_runtime::block_on(history::start(
+                &handle,
+                history.clone(),
+                explain.clone(),
+            ));
             sessions.set_history(recorder);
             app.manage(AppState {
                 connections: ConnectionRepo::new(storage.pool().clone()),
@@ -194,6 +207,7 @@ pub fn run() {
                 ssh_env: SshEnv::new(&data_dir),
                 script_meta: ScriptMetaRepo::new(storage_pool.clone()),
                 diagrams: DiagramRepo::new(storage_pool),
+                explain,
                 script_watcher: Mutex::new(None),
                 history,
             });

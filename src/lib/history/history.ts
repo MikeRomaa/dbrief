@@ -124,6 +124,7 @@ export const TRANSACTION_LABELS: Record<HistoryEntry["txn_state"], string> = {
 export function entryTags(entry: HistoryEntry): string[] {
     const tags: string[] = [];
     if (entry.source === "grid") tags.push("Grid commit");
+    if (entry.explain_run) tags.push("Explain");
     if (entry.kind === "ddl") tags.push("DDL");
     if (entry.status === "blocked") tags.push("Blocked");
     if (entry.txn_state === "rolled-back" || entry.txn_state === "lost") tags.push("Rolled back");

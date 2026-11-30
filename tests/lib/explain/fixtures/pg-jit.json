@@ -1,0 +1,210 @@
+{
+    "analyze": true,
+    "engine": "postgres",
+    "plan": [
+        {
+            "Execution Time": 65.707,
+            "JIT": {
+                "Functions": 15,
+                "Options": {
+                    "Deforming": true,
+                    "Expressions": true,
+                    "Inlining": false,
+                    "Optimization": true
+                },
+                "Timing": {
+                    "Emission": 32.354,
+                    "Generation": {
+                        "Deform": 0.233,
+                        "Total": 0.64
+                    },
+                    "Inlining": 0.0,
+                    "Optimization": 17.68,
+                    "Total": 50.673
+                }
+            },
+            "Plan": {
+                "Actual Loops": 1,
+                "Actual Rows": 2,
+                "Actual Startup Time": 51.763,
+                "Actual Total Time": 54.838,
+                "Async Capable": false,
+                "Group Key": ["status"],
+                "Local Dirtied Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Written Blocks": 0,
+                "Node Type": "Aggregate",
+                "Parallel Aware": false,
+                "Partial Mode": "Finalize",
+                "Plan Rows": 2,
+                "Plan Width": 37,
+                "Plans": [
+                    {
+                        "Actual Loops": 1,
+                        "Actual Rows": 4,
+                        "Actual Startup Time": 51.752,
+                        "Actual Total Time": 54.827,
+                        "Async Capable": false,
+                        "Local Dirtied Blocks": 0,
+                        "Local Hit Blocks": 0,
+                        "Local Read Blocks": 0,
+                        "Local Written Blocks": 0,
+                        "Node Type": "Gather Merge",
+                        "Parallel Aware": false,
+                        "Parent Relationship": "Outer",
+                        "Plan Rows": 2,
+                        "Plan Width": 37,
+                        "Plans": [
+                            {
+                                "Actual Loops": 2,
+                                "Actual Rows": 2,
+                                "Actual Startup Time": 44.961,
+                                "Actual Total Time": 44.962,
+                                "Async Capable": false,
+                                "Local Dirtied Blocks": 0,
+                                "Local Hit Blocks": 0,
+                                "Local Read Blocks": 0,
+                                "Local Written Blocks": 0,
+                                "Node Type": "Sort",
+                                "Parallel Aware": false,
+                                "Parent Relationship": "Outer",
+                                "Plan Rows": 2,
+                                "Plan Width": 37,
+                                "Plans": [
+                                    {
+                                        "Actual Loops": 2,
+                                        "Actual Rows": 2,
+                                        "Actual Startup Time": 44.942,
+                                        "Actual Total Time": 44.942,
+                                        "Async Capable": false,
+                                        "Disk Usage": 0,
+                                        "Group Key": ["status"],
+                                        "HashAgg Batches": 1,
+                                        "Local Dirtied Blocks": 0,
+                                        "Local Hit Blocks": 0,
+                                        "Local Read Blocks": 0,
+                                        "Local Written Blocks": 0,
+                                        "Node Type": "Aggregate",
+                                        "Parallel Aware": false,
+                                        "Parent Relationship": "Outer",
+                                        "Partial Mode": "Partial",
+                                        "Peak Memory Usage": 24,
+                                        "Plan Rows": 2,
+                                        "Plan Width": 37,
+                                        "Planned Partitions": 0,
+                                        "Plans": [
+                                            {
+                                                "Actual Loops": 2,
+                                                "Actual Rows": 100000,
+                                                "Actual Startup Time": 0.005,
+                                                "Actual Total Time": 4.754,
+                                                "Alias": "orders",
+                                                "Async Capable": false,
+                                                "Local Dirtied Blocks": 0,
+                                                "Local Hit Blocks": 0,
+                                                "Local Read Blocks": 0,
+                                                "Local Written Blocks": 0,
+                                                "Node Type": "Seq Scan",
+                                                "Parallel Aware": true,
+                                                "Parent Relationship": "Outer",
+                                                "Plan Rows": 117647,
+                                                "Plan Width": 9,
+                                                "Relation Name": "orders",
+                                                "Shared Dirtied Blocks": 0,
+                                                "Shared Hit Blocks": 1274,
+                                                "Shared Read Blocks": 0,
+                                                "Shared Written Blocks": 0,
+                                                "Startup Cost": 0.0,
+                                                "Temp Read Blocks": 0,
+                                                "Temp Written Blocks": 0,
+                                                "Total Cost": 2450.47,
+                                                "Workers": []
+                                            }
+                                        ],
+                                        "Shared Dirtied Blocks": 0,
+                                        "Shared Hit Blocks": 1274,
+                                        "Shared Read Blocks": 0,
+                                        "Shared Written Blocks": 0,
+                                        "Startup Cost": 3038.71,
+                                        "Strategy": "Hashed",
+                                        "Temp Read Blocks": 0,
+                                        "Temp Written Blocks": 0,
+                                        "Total Cost": 3038.73,
+                                        "Workers": [
+                                            {
+                                                "Disk Usage": 0,
+                                                "HashAgg Batches": 1,
+                                                "Peak Memory Usage": 24,
+                                                "Worker Number": 0
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "Shared Dirtied Blocks": 0,
+                                "Shared Hit Blocks": 1282,
+                                "Shared Read Blocks": 0,
+                                "Shared Written Blocks": 0,
+                                "Sort Key": ["status"],
+                                "Sort Method": "quicksort",
+                                "Sort Space Type": "Memory",
+                                "Sort Space Used": 25,
+                                "Startup Cost": 3038.74,
+                                "Temp Read Blocks": 0,
+                                "Temp Written Blocks": 0,
+                                "Total Cost": 3038.75,
+                                "Workers": [
+                                    {
+                                        "Sort Method": "quicksort",
+                                        "Sort Space Type": "Memory",
+                                        "Sort Space Used": 25,
+                                        "Worker Number": 0
+                                    }
+                                ]
+                            }
+                        ],
+                        "Shared Dirtied Blocks": 0,
+                        "Shared Hit Blocks": 1282,
+                        "Shared Read Blocks": 0,
+                        "Shared Written Blocks": 0,
+                        "Startup Cost": 4038.75,
+                        "Temp Read Blocks": 0,
+                        "Temp Written Blocks": 0,
+                        "Total Cost": 4038.98,
+                        "Workers Launched": 1,
+                        "Workers Planned": 1
+                    }
+                ],
+                "Shared Dirtied Blocks": 0,
+                "Shared Hit Blocks": 1282,
+                "Shared Read Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Startup Cost": 4038.75,
+                "Strategy": "Sorted",
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Total Cost": 4039.02
+            },
+            "Planning": {
+                "Local Dirtied Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Written Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Hit Blocks": 0,
+                "Shared Read Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0
+            },
+            "Planning Time": 0.064,
+            "Settings": {
+                "jit_above_cost": "0",
+                "jit_optimize_above_cost": "0"
+            },
+            "Triggers": []
+        }
+    ],
+    "sql": "SELECT status, sum(amount) FROM app.orders GROUP BY status",
+    "verbose": false
+}

@@ -173,12 +173,14 @@ function setInspectorSlot(el: HTMLDivElement | null) {
     if (inspectorSlot.get() !== el) inspectorSlot.set(el);
 }
 
-/** The inspector: the active grid cell, or the active diagram tab's Diagram view (portaled into the slot). */
+/** The inspector: the active grid cell, or the active diagram or explain tab's view (portaled into the slot). */
 export function Inspector({ settings, width }: { settings: Settings | null; width: number }) {
     const diagram = useStore(inspectorOwner);
     return (
         <aside id="inspector" aria-label="Inspector" className={styles.inspector} style={{ width }}>
-            <h2 className={styles.panelHeader}>{diagram ? "Diagram" : "Inspector"}</h2>
+            <h2 className={styles.panelHeader}>
+                {diagram ? (diagram.startsWith("explain:") ? "Plan node" : "Diagram") : "Inspector"}
+            </h2>
             <div ref={setInspectorSlot} className={styles.inspectorSlot} hidden={!diagram} />
             {!diagram && <InspectorPanel settings={settings} />}
         </aside>

@@ -1,0 +1,501 @@
+.body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.gone {
+    margin: 0;
+    padding: 16px;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+}
+
+.muted {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+}
+
+.notice {
+    flex: none;
+    padding: 4px 12px;
+    background: var(--color-changed-bg);
+    color: var(--color-text);
+    font-size: var(--font-size-sm);
+}
+
+.connection {
+    flex: none;
+    font-size: var(--font-size-sm);
+    white-space: nowrap;
+}
+
+.check {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--font-size-sm);
+    white-space: nowrap;
+}
+
+.toolbarLabel {
+    flex: none;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+}
+
+/* ---- Statement and summary ---- */
+
+.statement {
+    flex: none;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.statementToggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 4px 10px;
+    border: 0;
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.statementToggle:focus-visible {
+    outline: 2px solid var(--color-changed);
+    outline-offset: -2px;
+}
+
+.statementLine {
+    min-width: 0;
+    overflow: hidden;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.statementSql {
+    max-height: 240px;
+    overflow: auto;
+    border-top: 1px solid var(--color-border);
+}
+
+.summary {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.figures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    margin: 0;
+    font-size: var(--font-size-sm);
+}
+
+.figures div {
+    display: flex;
+    gap: 6px;
+}
+
+.figures dt {
+    color: var(--color-text-muted);
+}
+
+.figures dd {
+    margin: 0;
+    font-family: var(--font-mono);
+}
+
+.runNote {
+    margin: 0;
+    color: var(--color-text-faint);
+    font-size: var(--font-size-xs);
+}
+
+[data-change="worse"] {
+    color: var(--color-error);
+}
+
+[data-change="better"] {
+    color: var(--color-added);
+}
+
+.compareBar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--color-border);
+}
+
+/* ---- Views ---- */
+
+.view {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+}
+
+.view[data-view="graph"] {
+    overflow: hidden;
+    display: flex;
+}
+
+.sides {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    min-height: 0;
+}
+
+.sides > section {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+}
+
+.sides > section + section {
+    border-left: 1px solid var(--color-border);
+}
+
+.sideLabel {
+    flex: none;
+    margin: 0;
+    padding: 4px 10px;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+    border-bottom: 1px solid var(--color-border);
+}
+
+/* ---- Plan tree and table ---- */
+
+.tree,
+.table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--font-size-sm);
+}
+
+.tree th,
+.table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 4px 8px;
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    font-weight: 400;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.tree th:first-child,
+.table th:first-child {
+    text-align: left;
+}
+
+.tree td,
+.table td {
+    padding: 3px 8px;
+    border-bottom: 1px solid var(--color-border);
+    font-family: var(--font-mono);
+    text-align: right;
+    white-space: nowrap;
+}
+
+.tree tbody tr,
+.table tbody tr {
+    cursor: default;
+}
+
+.tree tbody tr:hover,
+.table tbody tr:hover {
+    background: var(--color-hover);
+}
+
+.tree tbody tr[aria-selected="true"],
+.table tbody tr[aria-selected="true"] {
+    background: var(--color-selected);
+    box-shadow: inset 2px 0 0 var(--color-changed);
+}
+
+.tree tbody tr:focus-visible,
+.table tbody tr:focus-visible {
+    outline: 2px solid var(--color-changed);
+    outline-offset: -2px;
+}
+
+.tree tr[data-never] td,
+.table tr[data-never] td {
+    color: var(--color-text-faint);
+}
+
+td[data-emphasis] {
+    color: var(--color-error);
+    font-weight: 600;
+}
+
+.tree td.nodeCell {
+    text-align: left;
+    width: 100%;
+    max-width: 0;
+}
+
+.nodeLabel {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.nodeName {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.toggle {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-text-muted);
+    cursor: pointer;
+}
+
+.toggleSpace {
+    flex: none;
+    width: 16px;
+}
+
+.subplan,
+.never,
+.only,
+.fullScan {
+    flex: none;
+    padding: 0 4px;
+    font-size: var(--font-size-xs);
+}
+
+.subplan {
+    color: var(--color-text-muted);
+    font-style: italic;
+}
+
+.never {
+    color: var(--color-text-faint);
+}
+
+.only {
+    border: 1px dashed var(--color-border-strong);
+    color: var(--color-text-muted);
+}
+
+.fullScan {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    color: var(--color-warning);
+    background: var(--color-warning-bg);
+}
+
+.tree th.barColumn,
+.tree td.barColumn {
+    min-width: 180px;
+    text-align: left;
+}
+
+.bar {
+    display: inline-block;
+    width: 80px;
+    height: 8px;
+    margin-right: 8px;
+    vertical-align: middle;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+}
+
+.barFill {
+    display: block;
+    height: 100%;
+    background: var(--color-changed);
+}
+
+.barValue {
+    vertical-align: middle;
+}
+
+.table td.labelCell {
+    max-width: 360px;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+}
+
+.sortButton {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.sortButton:focus-visible {
+    outline: 2px solid var(--color-changed);
+    outline-offset: 2px;
+}
+
+/* ---- Raw ---- */
+
+.raw {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+}
+
+.rawBar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 10px;
+    border-bottom: 1px solid var(--color-border);
+}
+
+/* ---- Graph ---- */
+
+.graphWrap {
+    position: relative;
+    flex: 1;
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+}
+
+.graph {
+    flex: 1;
+    min-width: 0;
+    min-height: 240px;
+    overflow: hidden;
+    background: var(--color-bg);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+
+.graph[data-panning] {
+    cursor: grabbing;
+}
+
+.graph:focus-visible {
+    outline: 2px solid var(--color-changed);
+    outline-offset: -2px;
+}
+
+.graph svg {
+    display: block;
+}
+
+.zoom {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    display: flex;
+    align-items: center;
+    border: 1px solid var(--color-border);
+    background: var(--color-raised);
+}
+
+.zoom button {
+    min-width: 28px;
+    height: 24px;
+    padding: 0 6px;
+    border: 0;
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    cursor: pointer;
+}
+
+.zoom button:hover {
+    background: var(--color-hover);
+}
+
+.zoom button:focus-visible {
+    outline: 2px solid var(--color-changed);
+    outline-offset: -2px;
+}
+
+.zoomLevel {
+    min-width: 44px;
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    text-align: center;
+}
+
+/* ---- Compare picker ---- */
+
+.pickList {
+    display: flex;
+    flex-direction: column;
+    max-height: 320px;
+    margin: 0;
+    padding: 0;
+    overflow: auto;
+    list-style: none;
+    border: 1px solid var(--color-border);
+}
+
+.pick {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 12px;
+    width: 100%;
+    padding: 6px 10px;
+    border: 0;
+    border-bottom: 1px solid var(--color-border);
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    text-align: left;
+    cursor: pointer;
+}
+
+.pick:hover {
+    background: var(--color-hover);
+}
+
+.pick:focus-visible {
+    outline: 2px solid var(--color-changed);
+    outline-offset: -2px;
+}
+
+.pickName {
+    font-weight: 600;
+}

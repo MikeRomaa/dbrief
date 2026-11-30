@@ -1,0 +1,23 @@
+{
+    "analyze": false,
+    "engine": "postgres",
+    "plan": [
+        {
+            "Plan": {
+                "Alias": "orders",
+                "Async Capable": false,
+                "Filter": "(status = 'open'::text)",
+                "Node Type": "Seq Scan",
+                "Parallel Aware": false,
+                "Plan Rows": 20213,
+                "Plan Width": 17,
+                "Relation Name": "orders",
+                "Startup Cost": 0.0,
+                "Total Cost": 3774.0
+            },
+            "Settings": {}
+        }
+    ],
+    "sql": "SELECT * FROM app.orders WHERE status = 'open'",
+    "verbose": false
+}

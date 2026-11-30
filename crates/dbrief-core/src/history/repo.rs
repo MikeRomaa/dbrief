@@ -31,7 +31,8 @@ const COLUMNS: &str = r#"
     source_path,
     source_line,
     source_entry,
-    txn_state
+    txn_state,
+    explain_run
 "#;
 
 #[derive(Clone, Debug)]
@@ -99,6 +100,9 @@ fn entry(row: &sqlx::sqlite::SqliteRow) -> Result<HistoryEntry, sqlx::Error> {
             .map(|l| l as u32),
         source_entry: row.try_get("source_entry")?,
         txn_state: parse_txn(row.try_get("txn_state")?),
+        explain_run: row
+            .try_get::<Option<String>, _>("explain_run")?
+            .and_then(|id| Uuid::parse_str(&id).ok()),
     })
 }
 
@@ -142,6 +146,7 @@ impl HistoryRepo {
         let source = source.as_str();
         let txn_state = new.txn_state.as_str();
         let started = new.started_at_ms as f64 / 1000.0;
+        let explain_run = new.explain_run.map(|id| id.to_string());
 
         let result = sqlx::query!(
             r#"
@@ -164,12 +169,14 @@ impl HistoryRepo {
                     source_line,
                     source_entry,
                     txn_id,
-                    txn_state
+                    txn_state,
+                    explain_run
                 )
             VALUES
                 (
                     ?,
                     strftime('%Y-%m-%dT%H:%M:%fZ', ?, 'unixepoch'),
+                    ?,
                     ?,
                     ?,
                     ?,
@@ -206,6 +213,7 @@ impl HistoryRepo {
             from_entry,
             new.txn_id,
             txn_state,
+            explain_run,
         )
         .execute(&self.pool)
         .await?;

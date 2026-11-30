@@ -1,0 +1,28 @@
+{
+    "analyze": false,
+    "engine": "sqlite",
+    "plan": [
+        {
+            "detail": "SEARCH items USING INTEGER PRIMARY KEY (rowid=?)",
+            "id": 2,
+            "parent": 0
+        },
+        {
+            "detail": "LIST SUBQUERY 1",
+            "id": 6,
+            "parent": 0
+        },
+        {
+            "detail": "SCAN tags",
+            "id": 9,
+            "parent": 6
+        },
+        {
+            "detail": "CREATE BLOOM FILTER",
+            "id": 17,
+            "parent": 6
+        }
+    ],
+    "sql": "SELECT name FROM items WHERE id IN (SELECT item_id FROM tags WHERE tag = 'a')",
+    "verbose": false
+}

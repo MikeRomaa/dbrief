@@ -4,6 +4,7 @@
 //! dropped, and closes with the session.
 
 mod apply;
+mod explain;
 mod record;
 mod run;
 mod target;
@@ -12,6 +13,8 @@ mod values;
 
 #[cfg(test)]
 mod apply_tests;
+#[cfg(test)]
+mod explain_tests;
 #[cfg(test)]
 mod record_tests;
 #[cfg(test)]

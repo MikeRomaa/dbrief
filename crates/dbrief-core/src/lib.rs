@@ -7,6 +7,7 @@ pub mod connections;
 pub mod diagrams;
 pub mod edit;
 pub mod engine;
+pub mod explain;
 pub mod export;
 pub mod grid;
 pub mod history;

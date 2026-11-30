@@ -1,0 +1,23 @@
+{
+    "analyze": false,
+    "engine": "sqlite",
+    "plan": [
+        {
+            "detail": "SCAN t",
+            "id": 4,
+            "parent": 0
+        },
+        {
+            "detail": "SEARCH i USING INTEGER PRIMARY KEY (rowid=?)",
+            "id": 6,
+            "parent": 0
+        },
+        {
+            "detail": "USE TEMP B-TREE FOR ORDER BY",
+            "id": 14,
+            "parent": 0
+        }
+    ],
+    "sql": "SELECT i.name, t.tag FROM items i JOIN tags t ON t.item_id = i.id ORDER BY t.tag;",
+    "verbose": false
+}

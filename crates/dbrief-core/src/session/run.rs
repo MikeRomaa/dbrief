@@ -201,7 +201,7 @@ impl Session {
         Ok(output)
     }
 
-    async fn start(
+    pub(super) async fn start(
         &mut self,
         sql: &str,
         page_size: usize,

@@ -1,7 +1,8 @@
-import { Eye, FileCode, History, Network, NotebookPen, Table2, X } from "lucide-react";
+import { Eye, FileCode, History, Network, NotebookPen, ScanSearch, Table2, X } from "lucide-react";
 import { type Dispatch, useCallback, useEffect, useRef, useState } from "react";
 
 import { DiagramTab } from "@/components/diagrams/DiagramTab";
+import { ExplainTab } from "@/components/explain/ExplainTab";
 import { HistoryTab } from "@/components/history/HistoryTab";
 import { ScriptTab, type TabRuntime } from "@/components/scripts/ScriptTab";
 import { TableTab } from "@/components/tables/TableTab";
@@ -11,6 +12,7 @@ import { useStore } from "@/hooks/useStore";
 import { plural } from "@/lib/connections/connectionFormat";
 import { setDisconnectGuard } from "@/lib/connections/disconnect";
 import { diagramDeleted, diagramKey, diagramsStore, parseDiagramKey } from "@/lib/diagrams/diagrams";
+import { explainKey, explainRequests, explainTitles, parseExplainKey } from "@/lib/explain/explain";
 import { historyRemoved } from "@/lib/history/actions";
 import { historyKey, parseHistoryKey } from "@/lib/history/history";
 import { backend, errorMessage, type Settings } from "@/lib/ipc/backend";
@@ -24,7 +26,7 @@ import type { Store } from "@/lib/util/store";
 import styles from "@/components/scripts/ScriptsWorkspace.module.css";
 import controls from "@/components/ui/controls.module.css";
 
-/** A tab's name: the script's file name, the table's name, the history entry's number, or the diagram's name. */
+/** A tab's name: the script's file name, the table's name, the history entry's number, the diagram's name, or the explain's source. */
 function tabTitle(key: string): string {
     const table = parseTableKey(key);
     if (table) return table.name;
@@ -32,6 +34,7 @@ function tabTitle(key: string): string {
     if (entry !== null) return `History #${entry}`;
     const diagram = parseDiagramKey(key);
     if (diagram !== null) return diagramsStore.get().diagrams.find((d) => d.id === diagram)?.name ?? "Diagram";
+    if (parseExplainKey(key) !== null) return explainTitles.get().get(key) ?? "Explain";
     return scriptTitle(key);
 }
 
@@ -49,8 +52,11 @@ interface ScriptsWorkspaceProps {
 }
 
 export function ScriptsWorkspace({ tabs, dispatch, connections, settings, changes, hidden }: ScriptsWorkspaceProps) {
-    // Diagram tab titles follow renames.
+    // Diagram tab titles follow renames; explain tabs learn their source when their run loads.
     useStore(diagramsStore);
+    useStore(explainTitles);
+    // React keys of explain tabs, which keep their component (and session) when Re-run renames the tab.
+    const reactKeys = useRef(new Map<string, string>());
     const runtimes = useRef(new Map<string, TabRuntime>());
     const [closing, setClosing] = useState<{ path: string; runtime: TabRuntime } | null>(null);
     const [problem, setProblem] = useState<string | null>(null);
@@ -158,6 +164,34 @@ export function ScriptsWorkspace({ tabs, dispatch, connections, settings, change
         [],
     );
 
+    // Explain from a script, or from history, opens a preview tab for the new run.
+    useEffect(
+        () =>
+            explainRequests.subscribe(() => {
+                const request = explainRequests.get();
+                if (request) dispatch({ type: "open", path: explainKey(request.runId), preview: true });
+            }),
+        [dispatch],
+    );
+
+    /** Re-run saved a new run: the tab takes its key, keeping its component and what it reported. */
+    const renameExplain = (from: string, to: string) => {
+        reactKeys.current.set(to, reactKeys.current.get(from) ?? from);
+        reactKeys.current.delete(from);
+        const runtime = runtimes.current.get(from);
+        if (runtime) runtimes.current.set(to, runtime);
+        runtimes.current.delete(from);
+        reporters.current.delete(from);
+        explainTitles.update((m) => {
+            const next = new Map(m);
+            const title = next.get(from);
+            next.delete(from);
+            if (title) next.set(to, title);
+            return next;
+        });
+        dispatch({ type: "renamed", from, to });
+    };
+
     const endAndClose = async (how: "commit" | "rollback" | "discard") => {
         if (!closing) return;
         const { path, runtime } = closing;
@@ -211,6 +245,7 @@ export function ScriptsWorkspace({ tabs, dispatch, connections, settings, change
                     const table = parseTableKey(tab.path);
                     const historyEntry = parseHistoryKey(tab.path);
                     const diagram = parseDiagramKey(tab.path);
+                    const explain = parseExplainKey(tab.path);
                     const connection = table ? connections.index.connections.get(table.connectionId) : undefined;
                     const title = table
                         ? `${connection?.name ?? "Removed connection"} · ${table.schema}.${table.name}`
@@ -218,9 +253,11 @@ export function ScriptsWorkspace({ tabs, dispatch, connections, settings, change
                           ? `History entry ${historyEntry}`
                           : diagram !== null
                             ? `Diagram ${tabTitle(tab.path)}`
-                            : isScratchpad(tab.path)
-                              ? "Scratchpad (kept in DBrief, not a file)"
-                              : tab.path;
+                            : explain !== null
+                              ? tabTitle(tab.path)
+                              : isScratchpad(tab.path)
+                                ? "Scratchpad (kept in DBrief, not a file)"
+                                : tab.path;
                     const Icon = table
                         ? table.kind === "table"
                             ? Table2
@@ -229,9 +266,11 @@ export function ScriptsWorkspace({ tabs, dispatch, connections, settings, change
                           ? History
                           : diagram !== null
                             ? Network
-                            : isScratchpad(tab.path)
-                              ? NotebookPen
-                              : FileCode;
+                            : explain !== null
+                              ? ScanSearch
+                              : isScratchpad(tab.path)
+                                ? NotebookPen
+                                : FileCode;
                     return (
                         <div key={tab.path} className={styles.tab} data-selected={selected || undefined}>
                             <button
@@ -276,6 +315,7 @@ export function ScriptsWorkspace({ tabs, dispatch, connections, settings, change
                 const table = parseTableKey(tab.path);
                 const historyEntry = parseHistoryKey(tab.path);
                 const diagram = parseDiagramKey(tab.path);
+                const explain = parseExplainKey(tab.path);
                 const props = {
                     active: tab.path === tabs.active,
                     connections,
@@ -292,6 +332,19 @@ export function ScriptsWorkspace({ tabs, dispatch, connections, settings, change
                             connections={connections}
                             onOpenTable={(ref) => dispatch({ type: "open", path: tableKey(ref), preview: false })}
                             onEdited={props.onEdited}
+                        />
+                    );
+                }
+                if (explain !== null) {
+                    return (
+                        <ExplainTab
+                            key={reactKeys.current.get(tab.path) ?? tab.path}
+                            runId={explain}
+                            active={props.active}
+                            connections={connections}
+                            onRuntime={props.onRuntime}
+                            onRunSaved={(runId) => renameExplain(tab.path, explainKey(runId))}
+                            onPin={() => tab.preview && dispatch({ type: "pin", path: tab.path })}
                         />
                     );
                 }

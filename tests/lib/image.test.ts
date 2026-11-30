@@ -1,7 +1,7 @@
 import { unzlibSync } from "fflate";
 import { describe, expect, it } from "vitest";
 
-import { exportFileName, PNG_MAX_PIXELS, PNG_SCALE, PngWriter, planTiles, pngScale } from "@/lib/diagrams/image";
+import { exportFileName, PNG_MAX_PIXELS, PNG_SCALE, PngWriter, planTiles, pngScale } from "@/lib/image";
 
 /** The chunks of a PNG: type, data, and whether the CRC was present. */
 function chunks(png: Uint8Array): { type: string; data: Uint8Array }[] {

@@ -3,8 +3,9 @@ import { Zlib } from "fflate";
 import monoFontUrl from "@/fonts/PaperMono-Variable.woff2?url";
 
 /**
- * Diagram images: text measuring for table sizes, the SVG document around an exported scene, and
- * PNG rendering. Exports embed the canvas font, so they render the same in other tools.
+ * Canvas images, shared by diagrams and explain graphs: text measuring for box sizes, the SVG
+ * document around an exported scene, and PNG rendering. Exports embed the canvas font, so they
+ * render the same in other tools.
  */
 
 let context: CanvasRenderingContext2D | null = null;
@@ -157,9 +158,11 @@ export class PngWriter {
     private readonly zlib: Zlib;
     private rows = 0;
 
+    /** `scale` sets the image's resolution: 72 dpi at 1, 144 dpi at 2, so it prints at its CSS size. */
     constructor(
         readonly width: number,
         readonly height: number,
+        scale = 1,
     ) {
         this.parts.push(new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]));
         const header = new Uint8Array(13);
@@ -168,6 +171,12 @@ export class PngWriter {
         view.setUint32(4, height);
         header.set([8, 6, 0, 0, 0], 8);
         this.parts.push(pngChunk("IHDR", header));
+        const phys = new Uint8Array(9);
+        const perMeter = Math.round((72 * scale) / 0.0254);
+        new DataView(phys.buffer).setUint32(0, perMeter);
+        new DataView(phys.buffer).setUint32(4, perMeter);
+        phys[8] = 1;
+        this.parts.push(pngChunk("pHYs", phys));
         this.zlib = new Zlib({ level: 6 });
         this.zlib.ondata = (data) => {
             if (data.length) this.parts.push(pngChunk("IDAT", data));
@@ -220,7 +229,7 @@ export async function renderPng(
     const width = Math.ceil(view.width * scale);
     const height = Math.ceil(view.height * scale);
     const { columns, strips } = planTiles(width, height);
-    const writer = new PngWriter(width, height);
+    const writer = new PngWriter(width, height, scale);
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) throw new Error("The image could not be drawn.");
@@ -273,7 +282,7 @@ export function pngDataUrl(png: Uint8Array): Promise<string> {
 }
 
 /** File names without characters the file systems refuse. */
-export function exportFileName(name: string, extension: string): string {
-    const base = name.replace(/[\\/:*?"<>|]+/g, "-").trim() || "diagram";
+export function exportFileName(name: string, extension: string, fallback = "diagram"): string {
+    const base = name.replace(/[\\/:*?"<>|]+/g, "-").trim() || fallback;
     return `${base}.${extension}`;
 }

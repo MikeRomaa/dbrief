@@ -41,6 +41,6 @@ Only the **next** milestone gets a detailed plan (`plans/3-…`, `plans/4-…`, 
 | 4   | Explorer + table browse    | `6-explorer.md`      | Built   |
 | 5   | Grid editing               | `7-grid-editing.md`  | Built   |
 | 6   | History                    | `8-history.md`       | Built   |
-| 7   | Diagrams                   | `9-diagrams.md`      | Planned |
-| 8   | Explain                    | not written          |         |
+| 7   | Diagrams                   | `9-diagrams.md`      | Built   |
+| 8   | Explain                    | `10-explain.md`      | Planned |
 | 9   | Ship polish                | not written          |         |

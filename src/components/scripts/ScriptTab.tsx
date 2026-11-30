@@ -33,6 +33,7 @@ import {
     statementsToRun,
 } from "@/lib/editor/sqlEditor";
 import { engines } from "@/lib/engine";
+import { DEFAULT_EXPLAIN_OPTIONS, requestExplain } from "@/lib/explain/explain";
 import { backend, errorMessage, RunFailure, type Settings } from "@/lib/ipc/backend";
 import type { SessionInfo, TransactionMode, TransactionStatement } from "@/lib/ipc/bindings";
 import { completionTables } from "@/lib/schema/schemaStore";
@@ -315,6 +316,43 @@ export function ScriptTab({ path, active, connections, settings, onEdited, onRun
         }
     };
 
+    /** Explains the statement under the cursor (or the selection) in a new explain tab. */
+    const explain = async () => {
+        const view = viewRef.current;
+        if (!view) return;
+        if (!connection || !connectionId) {
+            setProblem("Choose a connection in the toolbar to explain a statement.");
+            return;
+        }
+        const list = statementsToRun(view);
+        const statement = list[0];
+        if (!statement) return;
+        if (list.length > 1) {
+            setProblem("Explain one statement at a time; select just one.");
+            return;
+        }
+        let sql = statement.text;
+        const keys = placeholderKeys(sql, dialect);
+        if (keys.length > 0) {
+            const values = await askParams(keys);
+            if (!values) return;
+            setParams((p) => ({ ...p, ...values }));
+            void backend.rememberScriptParams(path, values).catch(() => {});
+            sql = fillPlaceholders(sql, dialect, values);
+        }
+        const slice = view.state.sliceDoc(statement.from, statement.to);
+        const start = statement.from + (slice.length - slice.trimStart().length);
+        const line = view.state.doc.lineAt(Math.min(start, view.state.doc.length)).number;
+        setProblem(null);
+        requestExplain({
+            connectionId,
+            sql,
+            options: DEFAULT_EXPLAIN_OPTIONS,
+            schema: connection.engine === "postgres" && schema.trim() ? schema.trim() : null,
+            origin: { kind: "script", path, line },
+        });
+    };
+
     const runStatements = async (list: Statement[]) => {
         if (running || list.length === 0) return;
         const current = await ensureSession();
@@ -447,6 +485,7 @@ export function ScriptTab({ path, active, connections, settings, onEdited, onRun
         },
         onRun: () => viewRef.current && void runStatements(statementsToRun(viewRef.current)),
         onRunAll: () => viewRef.current && void runStatements(allStatements(viewRef.current)),
+        onExplain: () => void explain(),
         onFormat: () => format(),
         onCommit: () => void commit(),
         // Scripts save as you type; formatting then would move text under the cursor, so "format on
@@ -644,8 +683,8 @@ export function ScriptTab({ path, active, connections, settings, onEdited, onRun
                 <button
                     type="button"
                     className={controls.button}
-                    disabled
-                    {...tooltip("Explain arrives in a later milestone")}
+                    onClick={() => callbacksRef.current.onExplain()}
+                    {...tooltip("Explain statement", { shortcut: "⇧⌘E" })}
                 >
                     <ScanSearch size={12} />
                     Explain

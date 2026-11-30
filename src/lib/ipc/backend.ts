@@ -1,4 +1,5 @@
 import {
+    type AccessLevel,
     type ActionError,
     type ApplyOutcome_Serialize,
     type Column,
@@ -19,6 +20,12 @@ import {
     type EditFailure_Serialize,
     type EditInfo_Serialize,
     type EditStatement,
+    type Engine,
+    type ExplainCheck_Serialize,
+    type ExplainRequest_Deserialize,
+    type ExplainResult_Serialize,
+    type ExplainRun_Serialize,
+    type ExplainRunSummary_Serialize,
     type ExportFormat,
     type Folder_Serialize,
     type FullValue_Serialize,
@@ -339,4 +346,12 @@ export const backend = {
     writeTextFile: (path: string, text: string): Promise<null> => unwrap(commands.writeTextFile(path, text)),
     writePngFile: (path: string, png: string): Promise<null> => unwrap(commands.writePngFile(path, png)),
     copyPng: (png: string): Promise<null> => unwrap(commands.copyPng(png)),
+
+    checkExplain: (sql: string, engine: Engine, level: AccessLevel): Promise<ExplainCheck_Serialize> =>
+        commands.checkExplain(sql, engine, level),
+    explainStatement: (sessionId: string, request: ExplainRequest_Deserialize): Promise<ExplainResult_Serialize> =>
+        unwrapRun(commands.explainStatement(sessionId, request)),
+    getExplainRun: (id: string): Promise<ExplainRun_Serialize | null> => unwrap(commands.getExplainRun(id)),
+    explainRunExists: (id: string): Promise<boolean> => unwrap(commands.explainRunExists(id)),
+    explainRunsLike: (id: string): Promise<ExplainRunSummary_Serialize[]> => unwrap(commands.explainRunsLike(id)),
 };

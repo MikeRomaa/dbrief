@@ -1,0 +1,97 @@
+.inspector {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px 12px 16px;
+    overflow: auto;
+    min-height: 0;
+    font-size: var(--font-size-sm);
+}
+
+.placeholder {
+    margin: 0;
+    padding: 12px;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+}
+
+.title {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.note {
+    margin: 0;
+    color: var(--color-text-muted);
+}
+
+.group {
+    margin: 0 0 4px;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    text-align: left;
+}
+
+.fields {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin: 0;
+}
+
+.field {
+    display: grid;
+    grid-template-columns: minmax(96px, 40%) 1fr;
+    gap: 8px;
+}
+
+.field dt {
+    color: var(--color-text-muted);
+}
+
+.field dd {
+    margin: 0;
+    min-width: 0;
+    font-family: var(--font-mono);
+    overflow-wrap: anywhere;
+}
+
+.pairs {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.pairs th,
+.pairs td {
+    padding: 2px 4px 2px 0;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.pairs thead th {
+    color: var(--color-text-faint);
+    font-weight: 400;
+    font-size: var(--font-size-xs);
+}
+
+.pairs tbody th {
+    width: 34%;
+    color: var(--color-text-muted);
+    font-weight: 400;
+}
+
+.pairs td {
+    font-family: var(--font-mono);
+}
+
+.pairs tr[data-changed] td {
+    color: var(--color-text);
+    background: var(--color-changed-bg);
+}

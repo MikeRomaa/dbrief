@@ -1,0 +1,33 @@
+{
+    "analyze": false,
+    "engine": "sqlite",
+    "plan": [
+        {
+            "detail": "COMPOUND QUERY",
+            "id": 1,
+            "parent": 0
+        },
+        {
+            "detail": "LEFT-MOST SUBQUERY",
+            "id": 2,
+            "parent": 1
+        },
+        {
+            "detail": "SCAN items",
+            "id": 5,
+            "parent": 2
+        },
+        {
+            "detail": "UNION USING TEMP B-TREE",
+            "id": 11,
+            "parent": 1
+        },
+        {
+            "detail": "SCAN tags",
+            "id": 13,
+            "parent": 11
+        }
+    ],
+    "sql": "SELECT name FROM items UNION SELECT tag FROM tags",
+    "verbose": false
+}
