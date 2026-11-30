@@ -169,7 +169,8 @@ pub(super) fn canceled(error: &QueryError) -> bool {
 impl Session {
     /// Runs one statement and returns its first page of `page_size` rows. Statements above the
     /// session's access level are refused before anything is sent. When the connection was lost and
-    /// no transaction was open, the session reconnects and runs the statement once more.
+    /// no transaction was open, the session reconnects and runs the statement once more. Nothing is
+    /// recorded in history; see [`Session::run_from`].
     pub async fn run(&mut self, sql: &str, page_size: usize) -> Result<RunOutput, SessionError> {
         let kind = classify(sql, self.info.engine);
         if !allows(self.info.access_level, kind) {
@@ -189,8 +190,7 @@ impl Session {
                 self.start(sql, page_size, kind).await
             }
             Err(SessionError::ConnectionLost(_)) => {
-                self.in_transaction = false;
-                self.transaction_lost = true;
+                self.lost();
                 Err(SessionError::TransactionLost)
             }
             other => other,
@@ -300,6 +300,16 @@ impl Session {
             }
         };
 
+        let fetched = page.as_ref().map_or(0, |(rows, _)| rows.len() as u64);
+        if let Some((token, total)) = self.open_token.as_mut() {
+            *total += fetched;
+            if !page.as_ref().is_some_and(|(_, more)| *more)
+                && let Some(history) = &self.history
+            {
+                history.set_rows(*token, *total);
+            }
+        }
+
         if let Some((rows, true)) = page {
             return Ok(MoreRows {
                 rows,
@@ -309,6 +319,7 @@ impl Session {
             });
         }
 
+        self.open_token = None;
         let Some(open) = self.open.take() else {
             return Err(SessionError::NoOpenResult);
         };
@@ -327,6 +338,8 @@ impl Session {
     }
 
     pub(super) async fn finish_open_result(&mut self) {
+        // A read closed before its end keeps the rows fetched so far, marked as having more.
+        self.open_token = None;
         if let Some(open) = self.open.take() {
             // Closing both channels makes the task stop reading and hand the connection back.
             drop(open.next);
@@ -379,8 +392,7 @@ impl Session {
             return Ok(());
         }
         if self.in_transaction {
-            self.in_transaction = false;
-            self.transaction_lost = true;
+            self.lost();
             return Err(SessionError::TransactionLost);
         }
 

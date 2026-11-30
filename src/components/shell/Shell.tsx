@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ConnectionsView } from "@/components/connections/ConnectionsView";
 import { ExplorerPanel } from "@/components/explorer/ExplorerPanel";
+import { HistoryPanel } from "@/components/history/HistoryPanel";
 import { ScriptsPanel } from "@/components/scripts/ScriptsPanel";
 import { ScriptsWorkspace } from "@/components/scripts/ScriptsWorkspace";
 import { ActivityRail } from "@/components/shell/ActivityRail";
@@ -29,6 +30,7 @@ import { useWindowHeight, useWindowWidth } from "@/hooks/useWindowSize";
 import { activeConnection } from "@/lib/connections/activeConnection";
 import { colorTagVar, plural } from "@/lib/connections/connectionFormat";
 import { revealConnection } from "@/lib/explorer/reveal";
+import { type HistoryEntry, historyKey, listenForHistoryChanges, parseHistoryKey } from "@/lib/history/history";
 import { listenForSchemaChanges } from "@/lib/schema/schemaStore";
 import { createCommandRegistry } from "@/lib/shell/commands";
 import {
@@ -81,6 +83,7 @@ export function Shell() {
     const staged = useStore(stagedPanel);
 
     useEffect(() => listenForSchemaChanges((id) => names.current.connections.get(id)?.name ?? "Schema"), []);
+    useEffect(() => listenForHistoryChanges(), []);
 
     // Tables open in the editor area, which the Connections view hides.
     const openTable = useCallback(
@@ -92,6 +95,27 @@ export function Shell() {
             }
             if (view) requestView.set({ key, view });
             if (column) revealColumn.set({ key, column });
+        },
+        [tabs.dispatch, dispatch, layout.activeRailItem],
+    );
+
+    // History entries open in the editor area too; from the Connections view, the History panel comes along.
+    const openHistory = useCallback(
+        (entry: HistoryEntry, preview: boolean) => {
+            tabs.dispatch({ type: "open", path: historyKey(entry.id), preview });
+            if (layout.activeRailItem === "connections" || layout.activeRailItem === "settings") {
+                dispatch({ type: "openRailItem", item: "history" });
+            }
+        },
+        [tabs.dispatch, dispatch, layout.activeRailItem],
+    );
+
+    const openScript = useCallback(
+        (path: string) => {
+            tabs.dispatch({ type: "open", path, preview: false });
+            if (layout.activeRailItem === "connections" || layout.activeRailItem === "settings") {
+                dispatch({ type: "openRailItem", item: "scripts" });
+            }
         },
         [tabs.dispatch, dispatch, layout.activeRailItem],
     );
@@ -181,7 +205,7 @@ export function Shell() {
                     <TopBar tint={tint} />
                     <div className={styles.main}>
                         <ActivityRail layout={layout} />
-                        {connectionsView && <ConnectionsView state={connections} />}
+                        {connectionsView && <ConnectionsView state={connections} onOpenHistory={openHistory} />}
                         {!connectionsView && layout.sidePanelVisible && (
                             <>
                                 <SidePanel item={layout.activeRailItem} width={sideWidth}>
@@ -196,6 +220,15 @@ export function Shell() {
                                             onOpen={(path, preview) => tabs.dispatch({ type: "open", path, preview })}
                                             onRenamed={(from, to) => tabs.dispatch({ type: "renamed", from, to })}
                                             onRemoved={(path) => tabs.dispatch({ type: "removed", path })}
+                                        />
+                                    ) : layout.activeRailItem === "history" ? (
+                                        <HistoryPanel
+                                            connections={connections}
+                                            activeId={tabs.tabs.active ? parseHistoryKey(tabs.tabs.active) : null}
+                                            onOpen={openHistory}
+                                            onOpenScript={(path) =>
+                                                tabs.dispatch({ type: "open", path, preview: false })
+                                            }
                                         />
                                     ) : undefined}
                                 </SidePanel>
@@ -247,7 +280,14 @@ export function Shell() {
                                 onDoubleClick={() => dispatch({ type: "toggleBottomPanel" })}
                             />
                             {/* The 1px splitter line is part of the bottom panel's height. */}
-                            <BottomPanel layout={layout} height={bottomHeight - 1} />
+                            <BottomPanel
+                                layout={layout}
+                                height={bottomHeight - 1}
+                                activeTab={tabs.tabs.active}
+                                connections={connections}
+                                onOpenHistory={openHistory}
+                                onOpenScript={openScript}
+                            />
                         </div>
                         {!connectionsView && layout.inspectorVisible && (
                             <>
@@ -318,12 +358,7 @@ export function Shell() {
                                 }
                             }}
                             onOpenTable={(table, column) => openTable(table, false, undefined, column)}
-                            onOpenScript={(path) => {
-                                tabs.dispatch({ type: "open", path, preview: false });
-                                if (layout.activeRailItem === "connections" || layout.activeRailItem === "settings") {
-                                    dispatch({ type: "openRailItem", item: "scripts" });
-                                }
-                            }}
+                            onOpenScript={openScript}
                             onClose={() => setSearchOpen(false)}
                         />
                     )}

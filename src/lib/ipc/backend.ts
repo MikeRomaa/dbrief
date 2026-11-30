@@ -19,11 +19,16 @@ import {
     type ExportFormat,
     type Folder_Serialize,
     type FullValue_Serialize,
+    type HistoryCursor,
+    type HistoryEntry_Serialize,
+    type HistoryFilter_Deserialize,
+    type HistorySource,
     type ItemRef,
     type MoreRows_Serialize,
     type ObjectKind,
     type ObjectRef_Deserialize,
     type OpenedFile_Serialize,
+    type Origin,
     type Removed,
     type RowCount,
     type RunError_Serialize,
@@ -175,7 +180,8 @@ export const backend = {
     scriptTree: (): Promise<ScriptNode[]> => unwrap(commands.scriptTree()),
     readScript: (path: string): Promise<string> => unwrap(commands.readScript(path)),
     writeScript: (path: string, text: string): Promise<null> => unwrap(commands.writeScript(path, text)),
-    createScript: (dir: string): Promise<string> => unwrap(commands.createScript(dir)),
+    createScript: (dir: string, stem: string | null = null): Promise<string> =>
+        unwrap(commands.createScript(dir, stem)),
     createScriptFolder: (dir: string, name: string): Promise<string> => unwrap(commands.createScriptFolder(dir, name)),
     renameScript: (from: string, to: string): Promise<null> => unwrap(commands.renameScript(from, to)),
     deleteScript: (path: string): Promise<null> => unwrap(commands.deleteScript(path)),
@@ -187,8 +193,13 @@ export const backend = {
     rememberScriptParams: (path: string, values: Record<string, string | null>): Promise<null> =>
         unwrap(commands.rememberScriptParams(path, values)),
 
-    runStatement: (sessionId: string, sql: string, pageSize: number): Promise<RunOutput_Serialize> =>
-        unwrapRun(commands.runStatement(sessionId, sql, pageSize)),
+    /** With an `origin`, the run is recorded in history. */
+    runStatement: (
+        sessionId: string,
+        sql: string,
+        pageSize: number,
+        origin: Origin | null = null,
+    ): Promise<RunOutput_Serialize> => unwrapRun(commands.runStatement(sessionId, sql, pageSize, origin)),
     fetchMore: (sessionId: string): Promise<MoreRows_Serialize> => unwrapRun(commands.fetchMore(sessionId)),
     closeResult: (sessionId: string): Promise<null> => unwrapRun(commands.closeResult(sessionId)),
     cancelStatement: (sessionId: string): Promise<null> => unwrapRun(commands.cancelStatement(sessionId)),
@@ -278,4 +289,17 @@ export const backend = {
     discardUploads: (sessionId: string): Promise<null> => unwrapRun(commands.discardUploads(sessionId)),
     copyRows: (columns: Column[], rows: (string | null)[][], format: CopyFormat, target: string): Promise<string> =>
         unwrapRun(commands.copyRows(columns, rows, format, target)),
+
+    listHistory: (filter: HistoryFilter_Deserialize, before: HistoryCursor | null): Promise<HistoryEntry_Serialize[]> =>
+        unwrap(commands.listHistory(filter, before)),
+    getHistory: (id: number): Promise<HistoryEntry_Serialize | null> => unwrap(commands.getHistory(id)),
+    earlierRuns: (id: number): Promise<HistoryEntry_Serialize[]> => unwrap(commands.earlierRuns(id)),
+    historyForSource: (
+        source: HistorySource,
+        path: string,
+        connectionId: string | null,
+    ): Promise<HistoryEntry_Serialize[]> => unwrap(commands.historyForSource(source, path, connectionId)),
+    recentHistory: (connectionId: string): Promise<HistoryEntry_Serialize[]> =>
+        unwrap(commands.recentHistory(connectionId)),
+    removeHistory: (id: number): Promise<null> => unwrap(commands.removeHistory(id)),
 };

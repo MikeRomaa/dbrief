@@ -20,8 +20,7 @@ impl Session {
                 self.fetch_once(sql).await
             }
             Err(SessionError::ConnectionLost(_)) => {
-                self.in_transaction = false;
-                self.transaction_lost = true;
+                self.lost();
                 Err(SessionError::TransactionLost)
             }
             other => other,

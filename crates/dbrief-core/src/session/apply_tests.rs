@@ -37,7 +37,12 @@ fn object(schema: &str, name: &str, kind: ObjectKind) -> ObjectRef {
     }
 }
 
-async fn info(session: &mut Session, schema: &str, name: &str, kind: ObjectKind) -> EditInfo {
+pub(super) async fn info(
+    session: &mut Session,
+    schema: &str,
+    name: &str,
+    kind: ObjectKind,
+) -> EditInfo {
     crate::schema::edit_info(session, &object(schema, name, kind))
         .await
         .unwrap()
@@ -126,7 +131,7 @@ async fn sqlite_row_identity_and_columns() {
     );
 }
 
-fn query(name: &str) -> TableQuery {
+pub(super) fn query(name: &str) -> TableQuery {
     TableQuery {
         schema: "main".into(),
         name: name.into(),
@@ -135,14 +140,14 @@ fn query(name: &str) -> TableQuery {
     }
 }
 
-fn set(column: &str, text: &str) -> ColumnValue {
+pub(super) fn set(column: &str, text: &str) -> ColumnValue {
     ColumnValue {
         column: column.into(),
         value: NewValue::Text { text: text.into() },
     }
 }
 
-async fn load(session: &mut Session, name: &str, rowid: Option<&str>) {
+pub(super) async fn load(session: &mut Session, name: &str, rowid: Option<&str>) {
     let sql = query(name)
         .page_sql(session.info().engine, Some("1"), rowid, 100, 0)
         .unwrap();

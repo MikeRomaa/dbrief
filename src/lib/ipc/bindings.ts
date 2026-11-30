@@ -54,8 +54,11 @@ export const commands = {
 	scriptTree: () => typedError<ScriptNode[], string>(__TAURI_INVOKE("script_tree")),
 	readScript: (path: string) => typedError<string, string>(__TAURI_INVOKE("read_script", { path })),
 	writeScript: (path: string, text: string) => typedError<null, string>(__TAURI_INVOKE("write_script", { path, text })),
-	/**  A new empty script in `dir` ("" for the top), named "untitled", numbered if taken. */
-	createScript: (dir: string) => typedError<string, string>(__TAURI_INVOKE("create_script", { dir })),
+	/**
+	 *  A new empty script in `dir` ("" for the top), named `stem` ("untitled" by default), numbered if
+	 *  taken.
+	 */
+	createScript: (dir: string, stem: string | null) => typedError<string, string>(__TAURI_INVOKE("create_script", { dir, stem })),
 	createScriptFolder: (dir: string, name: string) => typedError<string, string>(__TAURI_INVOKE("create_script_folder", { dir, name })),
 	/**  Renames or moves a script or folder; its saved settings move with it. */
 	renameScript: (from: string, to: string) => typedError<null, string>(__TAURI_INVOKE("rename_script", { from, to })),
@@ -65,8 +68,11 @@ export const commands = {
 	setScriptConnection: (path: string, connectionId: string | null) => typedError<null, string>(__TAURI_INVOKE("set_script_connection", { path, connectionId })),
 	setScriptSchema: (path: string, schema: string | null) => typedError<null, string>(__TAURI_INVOKE("set_script_schema", { path, schema })),
 	rememberScriptParams: (path: string, values: { [key in string]: string | null }) => typedError<null, string>(__TAURI_INVOKE("remember_script_params", { path, values })),
-	/**  Runs one statement and returns its first page of rows. */
-	runStatement: (sessionId: string, sql: string, pageSize: number) => typedError<RunOutput_Serialize, RunError_Serialize>(__TAURI_INVOKE("run_statement", { sessionId, sql, pageSize })),
+	/**
+	 *  Runs one statement and returns its first page of rows. With an origin, the run is recorded in
+	 *  history.
+	 */
+	runStatement: (sessionId: string, sql: string, pageSize: number, origin: Origin | null) => typedError<RunOutput_Serialize, RunError_Serialize>(__TAURI_INVOKE("run_statement", { sessionId, sql, pageSize, origin })),
 	/**  The next page of the session's open result. */
 	fetchMore: (sessionId: string) => typedError<MoreRows_Serialize, RunError_Serialize>(__TAURI_INVOKE("fetch_more", { sessionId })),
 	closeResult: (sessionId: string) => typedError<null, RunError_Serialize>(__TAURI_INVOKE("close_result", { sessionId })),
@@ -116,10 +122,22 @@ export const commands = {
 	discardUploads: (sessionId: string) => typedError<null, RunError_Serialize>(__TAURI_INVOKE("discard_uploads", { sessionId })),
 	/**  Copies rows the frontend holds (script results) in a copy format. */
 	copyRows: (columns: Column[], rows: ((string | null)[])[], format: CopyFormat, target: string) => typedError<string, RunError_Serialize>(__TAURI_INVOKE("copy_rows", { columns, rows, format, target })),
+	/**  One page of entries matching the filter, newest first, after `before`. */
+	listHistory: (filter: HistoryFilter_Deserialize, before: HistoryCursor | null) => typedError<HistoryEntry_Serialize[], string>(__TAURI_INVOKE("list_history", { filter, before })),
+	/**  An entry, or `None` once it was removed or pruned. */
+	getHistory: (id: number | null) => typedError<HistoryEntry_Serialize | null, string>(__TAURI_INVOKE("get_history", { id })),
+	/**  Other runs of the entry's statement, on any connection. */
+	earlierRuns: (id: number | null) => typedError<HistoryEntry_Serialize[], string>(__TAURI_INVOKE("earlier_runs", { id })),
+	/**  Runs from one script, or grid commits on one table (`path` is `schema.table`). */
+	historyForSource: (source: HistorySource, path: string, connectionId: string | null) => typedError<HistoryEntry_Serialize[], string>(__TAURI_INVOKE("history_for_source", { source, path, connectionId })),
+	/**  The connection's latest entries, for the connection inspector. */
+	recentHistory: (connectionId: string) => typedError<HistoryEntry_Serialize[], string>(__TAURI_INVOKE("recent_history", { connectionId })),
+	removeHistory: (id: number | null) => typedError<null, string>(__TAURI_INVOKE("remove_history", { id })),
 };
 
 /** Events */
 export const events = {
+	historyChanged: makeEvent<HistoryChanged, HistoryChanged>("history-changed"),
 	schemaChanged: makeEvent<SchemaChanged_Serialize, SchemaChanged_Deserialize>("schema-changed"),
 	scriptsChanged: makeEvent<ScriptsChanged, ScriptsChanged>("scripts-changed"),
 	sessionsChanged: makeEvent<SessionsChanged, SessionsChanged>("sessions-changed"),
@@ -407,12 +425,13 @@ export type DataGrid_Serialize = {
 export type DateFormat = "iso" | "locale";
 
 /**
- *  What deleting an item removes. Counts for history, diagrams, and schema cache are added by the
- *  milestones that introduce those tables.
+ *  What deleting an item removes. A count for diagrams is added by the milestone that introduces
+ *  them.
  */
 export type DeleteCounts = {
 	folders: number,
 	connections: number,
+	history: number,
 };
 
 /**  Staged changes for one table, with the identity and columns from [`EditInfo`]. */
@@ -633,6 +652,87 @@ export type GridPage_Serialize = {
 	duration_ms: number | null,
 };
 
+/**  History entries were added, changed or removed. */
+export type HistoryChanged = Record<string, never>;
+
+/**  Keyset paging position: the last entry of the previous page. */
+export type HistoryCursor = {
+	started_at: string,
+	id: number | null,
+};
+
+/**
+ *  A stored entry. `started_at` is UTC (`2026-11-29T14:03:05.123Z`). `rows` counts rows affected for
+ *  writes and DDL, or rows fetched for reads, with `rows_more` when more were left unread.
+ */
+export type HistoryEntry = HistoryEntry_Serialize | HistoryEntry_Deserialize;
+
+/**
+ *  A stored entry. `started_at` is UTC (`2026-11-29T14:03:05.123Z`). `rows` counts rows affected for
+ *  writes and DDL, or rows fetched for reads, with `rows_more` when more were left unread.
+ */
+export type HistoryEntry_Deserialize = {
+	id: number | null,
+	connection_id: string,
+	started_at: string,
+	duration_ms?: number | null,
+	sql: string,
+	truncated: boolean,
+	masked: boolean,
+	kind: StatementKind,
+	status: RunStatus,
+	error_code?: string | null,
+	error_message?: string | null,
+	rows?: number | null,
+	rows_more: boolean,
+	source: HistorySource,
+	source_path?: string | null,
+	source_line?: number | null,
+	source_entry?: number | null,
+	txn_state: TxnState,
+};
+
+/**
+ *  A stored entry. `started_at` is UTC (`2026-11-29T14:03:05.123Z`). `rows` counts rows affected for
+ *  writes and DDL, or rows fetched for reads, with `rows_more` when more were left unread.
+ */
+export type HistoryEntry_Serialize = {
+	id: number | null,
+	connection_id: string,
+	started_at: string,
+	duration_ms: number | null,
+	sql: string,
+	truncated: boolean,
+	masked: boolean,
+	kind: StatementKind,
+	status: RunStatus,
+	error_code: string | null,
+	error_message: string | null,
+	rows: number | null,
+	rows_more: boolean,
+	source: HistorySource,
+	source_path: string | null,
+	source_line: number | null,
+	source_entry: number | null,
+	txn_state: TxnState,
+};
+
+export type HistoryFilter = HistoryFilter_Serialize | HistoryFilter_Deserialize;
+
+export type HistoryFilter_Deserialize = {
+	search?: string | null,
+	kind: KindFilter,
+	connection_id?: string | null,
+};
+
+export type HistoryFilter_Serialize = {
+	search: string | null,
+	kind: KindFilter,
+	connection_id: string | null,
+};
+
+export type HistorySource = "script" | "grid" | "history";
+
 export type ImageKind = "png" | "jpeg";
 
 /**
@@ -667,6 +767,9 @@ export type IndexInfo_Serialize = {
 
 /**  A folder or a connection, e.g. the item being moved or deleted. */
 export type ItemRef = { kind: "folder"; id: string } | { kind: "connection"; id: string };
+
+/**  Which entries the History panel shows. Writes include DDL. */
+export type KindFilter = "all" | "reads" | "writes" | "errors";
 
 /**  The next page of an open result. */
 export type MoreRows = MoreRows_Serialize | MoreRows_Deserialize;
@@ -749,6 +852,18 @@ export type OpenedFile_Serialize = {
 	connection: Connection_Serialize,
 	created: boolean,
 };
+
+/**  Where a recorded statement came from. */
+export type Origin = 
+/**
+ *  A script tab: `path` is relative to the scripts folder (or the Scratchpad's tab key), `line`
+ *  the statement's first line, from 1.
+ */
+{ kind: "script"; path: string; line: number } | 
+/**  A grid commit or apply on a table. */
+{ kind: "grid"; schema: string; table: string } | 
+/**  Run again from a history entry. */
+{ kind: "history"; entry: number | null };
 
 /**
  *  An error from the database, with PostgreSQL's code, detail, hint and position (1-based character
@@ -870,6 +985,10 @@ export type RunOutput_Serialize = {
 	notices: Notice[],
 	in_transaction: boolean,
 };
+
+export type RunStatus = "ok" | "error" | "canceled" | 
+/**  Refused by the access level before anything was sent. */
+"blocked";
 
 /**  A saved connection. `warning` is set when the connection was saved but its secrets weren't. */
 export type Saved = Saved_Serialize | Saved_Deserialize;
@@ -1330,6 +1449,9 @@ export type TriggerInfo = {
 	enabled: boolean,
 	definition: string,
 };
+
+/**  What became of the transaction a statement ran in. */
+export type TxnState = "auto-commit" | "open" | "committed" | "rolled-back" | "lost";
 
 /**
  *  Connection fields read from a URL ("Paste a connection URL", the Fields/URL toggle). The password

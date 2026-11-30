@@ -1,12 +1,15 @@
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
+import { TabHistory } from "@/components/history/TabHistory";
 import { BottomResults } from "@/components/scripts/BottomResults";
 import { railTabId } from "@/components/shell/ActivityRail";
 import { InspectorPanel } from "@/components/shell/InspectorPanel";
 import { LogPanel } from "@/components/shell/LogPanel";
 import { StagedPanel } from "@/components/shell/StagedPanel";
 import { useCommands } from "@/hooks/useCommands";
+import type { ConnectionsState } from "@/hooks/useConnections";
+import type { HistoryEntry } from "@/lib/history/history";
 import type { Settings } from "@/lib/ipc/backend";
 import type { LayoutState, RailItem } from "@/lib/shell/layout";
 import { commandHints, RAIL_COMMANDS, SHELL_COMMANDS } from "@/lib/shell/shellCommands";
@@ -19,7 +22,7 @@ const SIDE_PANEL_HINTS: Record<Exclude<RailItem, "settings">, string> = {
     connections: "Saved connections will appear here.",
     explorer: "Schemas and tables of the active connection will appear here.",
     scripts: "SQL scripts from your scripts folder will appear here.",
-    history: "Queries you run will appear here.",
+    history: "Statements you run will appear here.",
     diagrams: "Saved diagrams will appear here.",
 };
 
@@ -62,7 +65,16 @@ export function SidePanel({ item, width, children }: { item: RailItem; width: nu
 
 const BOTTOM_TABS = ["Results", "Staged changes", "Log", "History"] as const;
 
-export function BottomPanel({ layout, height }: { layout: LayoutState; height: number }) {
+interface BottomPanelProps {
+    layout: LayoutState;
+    height: number;
+    activeTab: string | null;
+    connections: ConnectionsState;
+    onOpenHistory: (entry: HistoryEntry, preview: boolean) => void;
+    onOpenScript: (path: string) => void;
+}
+
+export function BottomPanel({ layout, height, activeTab, connections, onOpenHistory, onOpenScript }: BottomPanelProps) {
     const commands = useCommands();
     const [active, setActive] = useState<(typeof BOTTOM_TABS)[number]>("Results");
     const collapsed = layout.bottomPanelCollapsed;
@@ -142,7 +154,12 @@ export function BottomPanel({ layout, height }: { layout: LayoutState; height: n
                 ) : active === "Staged changes" ? (
                     <StagedPanel />
                 ) : (
-                    <p className={styles.placeholder}>Nothing here yet.</p>
+                    <TabHistory
+                        activeTab={activeTab}
+                        connections={connections}
+                        onOpen={onOpenHistory}
+                        onOpenScript={onOpenScript}
+                    />
                 )}
             </div>
         </section>

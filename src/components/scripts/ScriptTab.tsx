@@ -234,7 +234,15 @@ export function ScriptTab({ path, active, connections, settings, onEdited, onRun
         openResult.current = null;
 
         try {
-            const out = await backend.runStatement(current.id, sql, settings.data_grid.page_size);
+            // History records the statement's first line, past any leading blank lines.
+            const slice = view.state.sliceDoc(statement.from, statement.to);
+            const start = statement.from + (slice.length - slice.trimStart().length);
+            const line = view.state.doc.lineAt(Math.min(start, view.state.doc.length)).number;
+            const out = await backend.runStatement(current.id, sql, settings.data_grid.page_size, {
+                kind: "script",
+                path,
+                line,
+            });
             putResult(results, {
                 id,
                 index,

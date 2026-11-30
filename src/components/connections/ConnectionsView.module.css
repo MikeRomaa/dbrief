@@ -572,6 +572,16 @@
     margin-top: 4px;
 }
 
+/* Recent queries fill the inspector's free space and scroll. */
+.recent {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    margin: 0 -16px -16px;
+    border-top: 1px solid var(--color-border);
+}
+
 .inspectorNote {
     margin: 0;
     font-size: var(--font-size-sm);

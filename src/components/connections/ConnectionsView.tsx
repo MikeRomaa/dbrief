@@ -42,6 +42,7 @@ import {
 } from "@/lib/connections/connectionTree";
 import { confirmDisconnect } from "@/lib/connections/disconnect";
 import { engines } from "@/lib/engine";
+import type { HistoryEntry } from "@/lib/history/history";
 import { backend, type Credentials } from "@/lib/ipc/backend";
 
 import styles from "@/components/connections/ConnectionsView.module.css";
@@ -53,7 +54,13 @@ type DialogState =
     | { kind: "rename-folder"; id: string; name: string }
     | { kind: "remove"; item: ItemRef; name: string };
 
-export function ConnectionsView({ state }: { state: ConnectionsState }) {
+export function ConnectionsView({
+    state,
+    onOpenHistory,
+}: {
+    state: ConnectionsState;
+    onOpenHistory: (entry: HistoryEntry, preview: boolean) => void;
+}) {
     const { tree, index, sessions, home, collapsed, sort, run } = state;
     const [filter, setFilter] = useState("");
     const [selected, setSelected] = useState<ItemRef | null>(null);
@@ -389,6 +396,7 @@ export function ConnectionsView({ state }: { state: ConnectionsState }) {
                     onDuplicate={() => void duplicate(selectedConnection.id)}
                     onChange={(c) => void update(c)}
                     onRemove={() => askRemove({ kind: "connection", id: selectedConnection.id })}
+                    onOpenHistory={onOpenHistory}
                 />
             ) : selectedFolder ? (
                 <FolderInspector

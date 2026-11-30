@@ -130,10 +130,13 @@ impl Session {
         confirm: bool,
     ) -> Result<ApplyOutcome, EditFailure> {
         let statements = self.edit_statements(batch)?;
-        match self.mode {
+        let start = self.run_start();
+        let result = match self.mode {
             TransactionMode::Auto => self.apply_auto(&statements, confirm).await,
             TransactionMode::Manual => self.apply_manual(&statements).await,
-        }
+        };
+        self.record_batch(batch, &statements, &start, &result);
+        result
     }
 
     async fn apply_auto(
@@ -219,8 +222,7 @@ impl Session {
     async fn begin(&mut self) -> Result<(), SessionError> {
         self.ensure_connected().await?;
         self.execute("BEGIN").await?;
-        self.in_transaction = true;
-        self.transaction.clear();
+        self.opened();
         Ok(())
     }
 

@@ -4,6 +4,7 @@
 //! dropped, and closes with the session.
 
 mod apply;
+mod record;
 mod run;
 mod target;
 mod transaction;
@@ -11,6 +12,8 @@ mod values;
 
 #[cfg(test)]
 mod apply_tests;
+#[cfg(test)]
+mod record_tests;
 #[cfg(test)]
 mod run_tests;
 #[cfg(test)]
@@ -32,6 +35,7 @@ pub use transaction::{TransactionMode, TransactionStatement};
 use crate::classify::StatementKind;
 use crate::connections::{AccessLevel, Engine};
 use crate::engine::EngineConnection;
+use crate::history::{HistoryRecorder, RunToken, TxnState};
 use crate::query::QueryError;
 use crate::ssh::{SshError, Tunnel};
 
@@ -208,6 +212,15 @@ pub struct Session {
     pub(crate) uploads: HashMap<String, Vec<u8>>,
     /// Whether this connection has had the settings table pages need (PostgreSQL `DateStyle`).
     pub(crate) grid_ready: bool,
+    /// Where statements run with an origin are recorded; tab sessions only.
+    history: Option<HistoryRecorder>,
+    /// The open transaction's id for history, and the last transaction that ended.
+    txn_id: Option<String>,
+    last_end: Option<(String, TxnState)>,
+    /// How many transactions have ended, to tell whether one ended during a run.
+    txn_ends: u64,
+    /// The recorded read whose open result is still being paged, and its rows so far.
+    open_token: Option<(RunToken, u64)>,
 }
 
 impl Session {
@@ -268,6 +281,11 @@ impl Session {
             page_rowids: Vec::new(),
             uploads: HashMap::new(),
             grid_ready: false,
+            history: None,
+            txn_id: None,
+            last_end: None,
+            txn_ends: 0,
+            open_token: None,
         })
     }
 
@@ -286,7 +304,16 @@ impl Session {
 
     /// Set by whoever runs BEGIN / COMMIT / ROLLBACK on this session.
     pub fn set_in_transaction(&mut self, open: bool) {
-        self.in_transaction = open;
+        if open {
+            self.opened();
+        } else {
+            self.closed(TxnState::Committed);
+        }
+    }
+
+    /// Records statements run with an origin, and grid batches, from now on.
+    pub fn set_history(&mut self, recorder: HistoryRecorder) {
+        self.history = Some(recorder);
     }
 
     /// Checks the connection, reconnecting when that's safe (see [`Session`]).
@@ -307,8 +334,7 @@ impl Session {
         }
 
         if self.in_transaction {
-            self.in_transaction = false;
-            self.transaction_lost = true;
+            self.lost();
             return Err(SessionError::TransactionLost);
         }
 
@@ -403,11 +429,21 @@ struct Entry {
 #[derive(Default)]
 pub struct SessionManager {
     sessions: Mutex<HashMap<Uuid, Entry>>,
+    history: std::sync::OnceLock<HistoryRecorder>,
 }
 
 impl SessionManager {
+    /// Tab sessions opened from now on record their statements here. Set once at startup.
+    pub fn set_history(&self, recorder: HistoryRecorder) {
+        let _ = self.history.set(recorder);
+    }
+
+    /// Opens a tab session.
     pub async fn open(&self, target: ConnectTarget) -> Result<SessionInfo, SessionError> {
-        let session = Session::open(target).await?;
+        let mut session = Session::open(target).await?;
+        if let Some(recorder) = self.history.get() {
+            session.set_history(recorder.clone());
+        }
         Ok(self.insert(session).await)
     }
 

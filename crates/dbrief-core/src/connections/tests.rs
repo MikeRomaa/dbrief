@@ -248,7 +248,8 @@ async fn deleting_a_folder_cascades_and_reports_counts() {
         counts,
         DeleteCounts {
             folders: 2,
-            connections: 2
+            connections: 2,
+            history: 0,
         }
     );
 
@@ -278,7 +279,8 @@ async fn deleting_a_connection() {
         repo.delete_counts(ItemRef::Connection(a.id)).await.unwrap(),
         DeleteCounts {
             folders: 0,
-            connections: 1
+            connections: 1,
+            history: 0,
         }
     );
     assert_eq!(

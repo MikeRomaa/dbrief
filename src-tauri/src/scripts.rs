@@ -68,11 +68,20 @@ pub fn write_script(state: State<'_, AppState>, path: String, text: String) -> R
     scripts::write(&root(&state)?, &path, &text).map_err(|e| e.to_string())
 }
 
-/// A new empty script in `dir` ("" for the top), named "untitled", numbered if taken.
+/// A new empty script in `dir` ("" for the top), named `stem` ("untitled" by default), numbered if
+/// taken.
 #[tauri::command]
 #[specta::specta]
-pub fn create_script(state: State<'_, AppState>, dir: String) -> Result<String> {
-    scripts::create_script(&root(&state)?, &dir, "untitled").map_err(|e| e.to_string())
+pub fn create_script(
+    state: State<'_, AppState>,
+    dir: String,
+    stem: Option<String>,
+) -> Result<String> {
+    let stem = stem.unwrap_or_else(|| "untitled".to_owned());
+    if stem.is_empty() || stem.contains(['/', '\\']) || stem.starts_with('.') {
+        return Err(format!("{stem:?} is not a valid script name"));
+    }
+    scripts::create_script(&root(&state)?, &dir, &stem).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

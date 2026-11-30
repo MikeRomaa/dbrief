@@ -3,6 +3,7 @@
 //! A tab opens its session with the `connect` command and passes the session id here.
 
 use dbrief_core::classify::StatementKind;
+use dbrief_core::history::Origin;
 use dbrief_core::session::{
     MoreRows, RunError, RunOutput, SessionError, TransactionMode, TransactionStatement,
 };
@@ -29,7 +30,8 @@ async fn session(
     state.sessions.get(id).await.map_err(RunError::from)
 }
 
-/// Runs one statement and returns its first page of rows.
+/// Runs one statement and returns its first page of rows. With an origin, the run is recorded in
+/// history.
 #[tauri::command]
 #[specta::specta]
 pub async fn run_statement(
@@ -38,10 +40,14 @@ pub async fn run_statement(
     session_id: Uuid,
     sql: String,
     page_size: u32,
+    origin: Option<Origin>,
 ) -> Result<RunOutput> {
     let session = session(&state, session_id).await?;
     let mut session = session.lock().await;
-    let output = session.run(&sql, page_size as usize).await?;
+    let output = match origin {
+        Some(origin) => session.run_from(&sql, page_size as usize, origin).await?,
+        None => session.run(&sql, page_size as usize).await?,
+    };
     // Committed DDL changes the schema. Inside a transaction, the background session can't see it
     // until the commit.
     if output.kind == StatementKind::Ddl && !output.in_transaction {

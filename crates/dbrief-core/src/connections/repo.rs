@@ -604,29 +604,48 @@ impl ConnectionRepo {
     /// What [`Self::delete`] would remove, for the confirm dialog.
     pub async fn delete_counts(&self, item: ItemRef) -> Result<DeleteCounts, ConnectionsError> {
         let mut tx = self.pool.begin().await?;
-        let counts = match item {
+        let (folders, connections) = match item {
             ItemRef::Connection(id) => {
                 ensure_connection_exists(&mut tx, id).await?;
-                DeleteCounts {
-                    folders: 0,
-                    connections: 1,
-                }
+                (0, vec![id])
             }
             ItemRef::Folder(id) => {
                 let folders = subtree_folder_ids(&mut tx, id).await?;
                 if folders.is_empty() {
                     return Err(ConnectionsError::NotFound(item));
                 }
-
-                DeleteCounts {
-                    folders: folders.len() as u32,
-                    connections: subtree_connection_ids(&mut tx, id).await?.len() as u32,
-                }
+                (
+                    folders.len() as u32,
+                    subtree_connection_ids(&mut tx, id).await?,
+                )
             }
         };
 
+        let mut history = 0;
+        for id in &connections {
+            let id = id.to_string();
+            let count = sqlx::query_scalar!(
+                r#"
+                SELECT
+                    COUNT(*) AS "count!: i64"
+                FROM
+                    history
+                WHERE
+                    connection_id = ?
+                "#,
+                id
+            )
+            .fetch_one(&mut *tx)
+            .await?;
+            history += count as u32;
+        }
+
         tx.commit().await?;
-        Ok(counts)
+        Ok(DeleteCounts {
+            folders,
+            connections: connections.len() as u32,
+            history,
+        })
     }
 
     /// Deletes the item; a folder takes its subfolders and their connections with it. Returns the

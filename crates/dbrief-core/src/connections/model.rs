@@ -209,13 +209,14 @@ pub enum ItemRef {
     Connection(Uuid),
 }
 
-/// What deleting an item removes. Counts for history, diagrams, and schema cache are added by the
-/// milestones that introduce those tables.
+/// What deleting an item removes. A count for diagrams is added by the milestone that introduces
+/// them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct DeleteCounts {
     pub folders: u32,
     pub connections: u32,
+    pub history: u32,
 }
 
 #[cfg(test)]

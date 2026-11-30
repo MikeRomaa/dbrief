@@ -3,6 +3,7 @@
 mod commands;
 mod connections;
 mod edit;
+mod history;
 mod run;
 mod schema;
 mod scripts;
@@ -10,6 +11,7 @@ mod scripts;
 use std::sync::Mutex;
 
 use dbrief_core::connections::ConnectionRepo;
+use dbrief_core::history::HistoryRepo;
 use dbrief_core::schema::SchemaCache;
 use dbrief_core::scripts::ScriptWatcher;
 use dbrief_core::scripts::meta::ScriptMetaRepo;
@@ -29,6 +31,7 @@ pub struct AppState {
     pub ssh_env: SshEnv,
     pub script_meta: ScriptMetaRepo,
     pub script_watcher: Mutex<Option<ScriptWatcher>>,
+    pub history: HistoryRepo,
 }
 
 /// Builds the tauri-specta command set. Also used by the `export_bindings` test.
@@ -37,7 +40,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         .events(tauri_specta::collect_events![
             scripts::ScriptsChanged,
             schema::SchemaChanged,
-            schema::SessionsChanged
+            schema::SessionsChanged,
+            history::HistoryChanged
         ])
         .commands(tauri_specta::collect_commands![
             commands::get_settings,
@@ -111,6 +115,12 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             edit::stage_file,
             edit::discard_uploads,
             edit::copy_rows,
+            history::list_history,
+            history::get_history,
+            history::earlier_runs,
+            history::history_for_source,
+            history::recent_history,
+            history::remove_history,
         ])
 }
 
@@ -144,16 +154,22 @@ pub fn run() {
             let storage = tauri::async_runtime::block_on(Storage::open(&data_dir))?;
             let storage_pool = storage.pool().clone();
             let settings = SettingsFile::load(&data_dir)?;
+            let history = HistoryRepo::new(storage_pool.clone());
+            let sessions = SessionManager::default();
+            let handle = app.handle().clone();
+            let recorder = tauri::async_runtime::block_on(history::start(&handle, history.clone()));
+            sessions.set_history(recorder);
             app.manage(AppState {
                 connections: ConnectionRepo::new(storage.pool().clone()),
                 storage,
                 settings: Mutex::new(settings),
                 secrets: Secrets::detect(),
-                sessions: SessionManager::default(),
+                sessions,
                 schema: SchemaCache::new(storage_pool.clone()),
                 ssh_env: SshEnv::new(&data_dir),
                 script_meta: ScriptMetaRepo::new(storage_pool),
                 script_watcher: Mutex::new(None),
+                history,
             });
             scripts::watch(app.handle());
             Ok(())

@@ -1,12 +1,15 @@
-import { Eye, FileCode, NotebookPen, Table2, X } from "lucide-react";
+import { Eye, FileCode, History, NotebookPen, Table2, X } from "lucide-react";
 import { type Dispatch, useCallback, useEffect, useRef, useState } from "react";
 
+import { HistoryTab } from "@/components/history/HistoryTab";
 import { ScriptTab, type TabRuntime } from "@/components/scripts/ScriptTab";
 import { TableTab } from "@/components/tables/TableTab";
 import { Dialog } from "@/components/ui/Dialog";
 import type { ConnectionsState } from "@/hooks/useConnections";
 import { plural } from "@/lib/connections/connectionFormat";
 import { setDisconnectGuard } from "@/lib/connections/disconnect";
+import { historyRemoved } from "@/lib/history/actions";
+import { historyKey, parseHistoryKey } from "@/lib/history/history";
 import { backend, errorMessage, type Settings } from "@/lib/ipc/backend";
 import { isScratchpad, tabTitle as scriptTitle } from "@/lib/scripts/scratchpad";
 import { log } from "@/lib/shell/log";
@@ -18,14 +21,16 @@ import type { Store } from "@/lib/util/store";
 import styles from "@/components/scripts/ScriptsWorkspace.module.css";
 import controls from "@/components/ui/controls.module.css";
 
-/** A tab's name: the script's file name, or the table's name. */
+/** A tab's name: the script's file name, the table's name, or the history entry's number. */
 function tabTitle(key: string): string {
     const table = parseTableKey(key);
-    return table ? table.name : scriptTitle(key);
+    if (table) return table.name;
+    const entry = parseHistoryKey(key);
+    return entry !== null ? `History #${entry}` : scriptTitle(key);
 }
 
 /**
- * The editor area's tabs: scripts and tables. Every open tab stays mounted, so editors, results and sessions survive
+ * The editor area's tabs: scripts, tables and history entries. Every open tab stays mounted, so editors, results and sessions survive
  * switching. `changes` carries paths changed on disk, so open tabs can reload them.
  */
 interface ScriptsWorkspaceProps {
@@ -117,6 +122,22 @@ export function ScriptsWorkspace({ tabs, dispatch, connections, settings, change
         }
     };
 
+    // Removing an entry from history closes its tab (asking first if it has a transaction).
+    const closeRef = useRef(close);
+    closeRef.current = close;
+    const tabsRef = useRef(tabs);
+    tabsRef.current = tabs;
+    useEffect(
+        () =>
+            historyRemoved.subscribe(() => {
+                const id = historyRemoved.get();
+                if (id === null) return;
+                const key = historyKey(id);
+                if (tabsRef.current.tabs.some((t) => t.path === key)) closeRef.current(key);
+            }),
+        [],
+    );
+
     const endAndClose = async (how: "commit" | "rollback" | "discard") => {
         if (!closing) return;
         const { path, runtime } = closing;
@@ -168,19 +189,24 @@ export function ScriptsWorkspace({ tabs, dispatch, connections, settings, change
                 {tabs.tabs.map((tab) => {
                     const selected = tab.path === tabs.active;
                     const table = parseTableKey(tab.path);
+                    const historyEntry = parseHistoryKey(tab.path);
                     const connection = table ? connections.index.connections.get(table.connectionId) : undefined;
                     const title = table
                         ? `${connection?.name ?? "Removed connection"} · ${table.schema}.${table.name}`
-                        : isScratchpad(tab.path)
-                          ? "Scratchpad (kept in DBrief, not a file)"
-                          : tab.path;
+                        : historyEntry !== null
+                          ? `History entry ${historyEntry}`
+                          : isScratchpad(tab.path)
+                            ? "Scratchpad (kept in DBrief, not a file)"
+                            : tab.path;
                     const Icon = table
                         ? table.kind === "table"
                             ? Table2
                             : Eye
-                        : isScratchpad(tab.path)
-                          ? NotebookPen
-                          : FileCode;
+                        : historyEntry !== null
+                          ? History
+                          : isScratchpad(tab.path)
+                            ? NotebookPen
+                            : FileCode;
                     return (
                         <div key={tab.path} className={styles.tab} data-selected={selected || undefined}>
                             <button
@@ -223,6 +249,7 @@ export function ScriptsWorkspace({ tabs, dispatch, connections, settings, change
 
             {tabs.tabs.map((tab) => {
                 const table = parseTableKey(tab.path);
+                const historyEntry = parseHistoryKey(tab.path);
                 const props = {
                     active: tab.path === tabs.active,
                     connections,
@@ -230,6 +257,22 @@ export function ScriptsWorkspace({ tabs, dispatch, connections, settings, change
                     onEdited: () => tab.preview && dispatch({ type: "pin", path: tab.path }),
                     onRuntime: reporterFor(tab.path),
                 };
+                if (historyEntry !== null) {
+                    return (
+                        <HistoryTab
+                            key={tab.path}
+                            id={historyEntry}
+                            active={props.active}
+                            connections={connections}
+                            settings={settings}
+                            onRuntime={props.onRuntime}
+                            onOpenEntry={(entry, preview) =>
+                                dispatch({ type: "open", path: historyKey(entry.id), preview })
+                            }
+                            onOpenScript={(path) => dispatch({ type: "open", path, preview: false })}
+                        />
+                    );
+                }
                 return table ? (
                     <TableTab key={tab.path} table={table} {...props} />
                 ) : (

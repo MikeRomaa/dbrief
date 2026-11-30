@@ -1,8 +1,11 @@
 import { Folder, FolderPlus, Pencil, Plug, Trash2, Unplug } from "lucide-react";
+import { useEffect, useState } from "react";
 
+import { HistoryList } from "@/components/history/HistoryList";
 import { EngineIcon } from "@/components/ui/EngineIcon";
 import { Segmented } from "@/components/ui/Segmented";
 import { Switch } from "@/components/ui/Switch";
+import { useStore } from "@/hooks/useStore";
 import {
     ACCESS_DESCRIPTIONS,
     ACCESS_LABELS,
@@ -11,6 +14,8 @@ import {
     plural,
 } from "@/lib/connections/connectionFormat";
 import { type Connection, type FolderNode, folderPath, type TreeIndex } from "@/lib/connections/connectionTree";
+import { type HistoryEntry, historyVersion, toEntry } from "@/lib/history/history";
+import { backend } from "@/lib/ipc/backend";
 
 import styles from "@/components/connections/ConnectionsView.module.css";
 import controls from "@/components/ui/controls.module.css";
@@ -29,6 +34,48 @@ interface ConnectionInspectorProps {
     onDuplicate: () => void;
     onChange: (connection: Connection) => void;
     onRemove: () => void;
+    onOpenHistory: (entry: HistoryEntry, preview: boolean) => void;
+}
+
+/** The connection's latest history entries; reloaded when history changes. */
+function RecentQueries({
+    connectionId,
+    index,
+    onOpen,
+}: {
+    connectionId: string;
+    index: TreeIndex;
+    onOpen: (entry: HistoryEntry, preview: boolean) => void;
+}) {
+    const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
+    const version = useStore(historyVersion);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: history changes reload the list
+    useEffect(() => {
+        let cancelled = false;
+        backend
+            .recentHistory(connectionId)
+            .then((raw) => !cancelled && setEntries(raw.map(toEntry)))
+            .catch(() => !cancelled && setEntries([]));
+        return () => {
+            cancelled = true;
+        };
+    }, [connectionId, version]);
+
+    if (entries === null) return null;
+    if (entries.length === 0) {
+        return <p className={styles.inspectorNote}>Queries you run on this connection will appear here.</p>;
+    }
+    return (
+        <div className={styles.recent}>
+            <HistoryList
+                label="Recent queries"
+                entries={entries}
+                index={index}
+                showConnection={false}
+                onOpen={onOpen}
+            />
+        </div>
+    );
 }
 
 export function ConnectionInspector({
@@ -43,6 +90,7 @@ export function ConnectionInspector({
     onDuplicate,
     onChange,
     onRemove,
+    onOpenHistory,
 }: ConnectionInspectorProps) {
     const path = folderPath(index, c.folder_id).join(" / ");
     const details: [string, string | null | undefined][] =
@@ -140,7 +188,7 @@ export function ConnectionInspector({
 
             <div className={`${styles.inspectorSection} ${styles.grow}`}>
                 <h3 className={controls.sectionLabel}>Recent queries</h3>
-                <p className={styles.inspectorNote}>Queries you run on this connection will appear here.</p>
+                <RecentQueries connectionId={c.id} index={index} onOpen={onOpenHistory} />
             </div>
 
             <div className={styles.inspectorFooter}>

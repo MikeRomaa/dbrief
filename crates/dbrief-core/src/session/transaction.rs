@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Session, SessionError};
 use crate::classify::StatementKind;
+use crate::history::TxnState;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -56,6 +57,14 @@ fn leading_words(sql: &str, n: usize) -> Vec<String> {
         .collect()
 }
 
+/// How a transaction-ending statement ends it: `COMMIT` and `END` commit, the rest roll back.
+fn end_state(sql: &str) -> TxnState {
+    match leading_words(sql, 1).first().map(String::as_str) {
+        Some("commit" | "end") => TxnState::Committed,
+        _ => TxnState::RolledBack,
+    }
+}
+
 pub(super) fn control(sql: &str) -> Option<Control> {
     let words = leading_words(sql, 2);
     match words.first().map(String::as_str) {
@@ -87,6 +96,34 @@ pub(super) fn needs_transaction(sql: &str, kind: StatementKind) -> bool {
 }
 
 impl Session {
+    /// A transaction opened; it gets an id for history (kept if it was already open).
+    pub(super) fn opened(&mut self) {
+        self.in_transaction = true;
+        self.transaction.clear();
+        if self.txn_id.is_none() {
+            self.txn_id = Some(uuid::Uuid::new_v4().to_string());
+        }
+    }
+
+    /// The transaction ended; its history entries learn how.
+    pub(super) fn closed(&mut self, state: TxnState) {
+        self.in_transaction = false;
+        self.transaction.clear();
+        if let Some(id) = self.txn_id.take() {
+            if let Some(history) = &self.history {
+                history.end_transaction(id.clone(), state);
+            }
+            self.last_end = Some((id, state));
+            self.txn_ends += 1;
+        }
+    }
+
+    /// The connection dropped with a transaction open; the user acknowledges before reconnecting.
+    pub(super) fn lost(&mut self) {
+        self.closed(TxnState::Lost);
+        self.transaction_lost = true;
+    }
+
     pub fn transaction_mode(&self) -> TransactionMode {
         self.mode
     }
@@ -123,8 +160,13 @@ impl Session {
         }
 
         let result = self.execute(sql).await;
-        self.in_transaction = false;
-        self.transaction.clear();
+        // A failed COMMIT has rolled the transaction back.
+        let committed = sql == "COMMIT" && result.is_ok();
+        self.closed(if committed {
+            TxnState::Committed
+        } else {
+            TxnState::RolledBack
+        });
         result
     }
 
@@ -139,8 +181,7 @@ impl Session {
             && needs_transaction(sql, kind)
         {
             self.execute("BEGIN").await?;
-            self.in_transaction = true;
-            self.transaction.clear();
+            self.opened();
         }
         Ok(())
     }
@@ -148,14 +189,8 @@ impl Session {
     /// Updates the transaction state after a statement ran.
     pub(super) fn track(&mut self, sql: &str, kind: StatementKind, rows_affected: Option<u64>) {
         match control(sql) {
-            Some(Control::Begin) => {
-                self.in_transaction = true;
-                self.transaction.clear();
-            }
-            Some(Control::End) => {
-                self.in_transaction = false;
-                self.transaction.clear();
-            }
+            Some(Control::Begin) => self.opened(),
+            Some(Control::End) => self.closed(end_state(sql)),
             None if self.in_transaction && kind != StatementKind::Read => {
                 self.transaction.push(TransactionStatement {
                     sql: sql.trim().to_owned(),

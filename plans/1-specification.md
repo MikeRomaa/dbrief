@@ -252,12 +252,18 @@ Results and tables export to:
 
 ## 6. History
 
-- Every statement across all connections, grouped by day.
+- Every statement the user runs across all connections, grouped by day. The app's own SQL (page loads, counts, schema loading, the implicit `BEGIN` of manual mode) is not recorded.
+- A grid commit or apply is **one entry** for the whole batch, tagged Grid commit.
 - Filters: text search, All / Reads / Writes / Errors, connection.
-- Each entry: time, SQL preview, status, connection, rows + duration, tags (e.g. Grid commit, DDL).
+- Each entry: time, SQL preview, status, connection, rows + duration, tags (e.g. Grid commit, DDL, Rolled back, Blocked).
 - Selecting an entry opens a preview tab: full SQL, run details (status, connection, folder, start time, duration, rows, transaction, source file:line), and earlier runs of the same statement.
-- History stores **SQL and run stats only, no result rows**.
+- The transaction detail follows the transaction to its end: auto-commit, open, committed, rolled back or lost.
+- History stores **SQL and run stats only, no result rows**. The SQL is stored as sent, with query parameters filled in.
+- Passwords in `CREATE` / `ALTER ROLE` / `USER` statements are stored masked. Entries over 64 kB are truncated. Masked and truncated entries can't run again.
 - Actions: Run again, Open in new script, Copy SQL, Remove from history.
+- **Run again** runs the statement in the history tab's own session and shows the result there. Writes and DDL ask first. The tab follows the connection's transaction mode, like a script tab.
+- The bottom panel's **History** tab lists the active script or table tab's own runs.
+- The connection inspector's Recent queries lists the connection's latest entries.
 - History kept 90 days.
 
 ## 7. Diagram (ER diagrams)
